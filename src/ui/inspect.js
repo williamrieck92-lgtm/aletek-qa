@@ -9,23 +9,19 @@ const ICON = { pass: '✓', fail: '✗', na: '–' };
 const WORD = { pass: 'Pass', fail: 'Fail', na: 'Not applicable' };
 
 export async function renderInspect(main, ctx) {
-  const { site, area } = ctx.prefs;
-  const settings = await ctx.settingsFor(site, area);
   const editId = new URLSearchParams(location.hash.split('?')[1] || '').get('id');
+  let editing = editId ? (await ctx.repo.get(editId)) || null : null;
+  const site = editing?.site || ctx.prefs.site, area = editing?.area || ctx.prefs.area;
+  const settings = await ctx.settingsFor(site, area);
   const hdrKey = `inspectHeader:${site}:${area}`;
   const hdr = { date: todayISO(), shift: settings.shifts[0] || '', stk: '', spf: '', ...((await ctx.repo.kvGet(hdrKey)) || {}) };
   if (hdr.day !== todayISO()) { hdr.date = todayISO(); hdr.day = todayISO(); } // a new day starts on today's date
   const people = settings.people.filter((p) => p.active !== false).map((p) => p.name).sort();
 
-  let draft, editing = null;
   const fresh = () => newInspection({ site, area, date: hdr.date, shift: hdr.shift, stk: hdr.stk, spf: hdr.spf, inspector: ctx.prefs.inspector, checks: settings.checks });
-  if (editId) {
-    editing = await ctx.repo.get(editId);
-    if (editing) draft = structuredClone(editing);
-  }
-  draft ??= fresh();
+  let draft = editing ? structuredClone(editing) : fresh();
 
-  const saveHdr = () => ctx.repo.kvSet(hdrKey, { ...hdr, day: todayISO() });
+  const saveHdr = () => (editing ? null : ctx.repo.kvSet(hdrKey, { ...hdr, day: todayISO() })); // editing an old record never changes the header for new parts
   const checkLabel = (key) => draft.checkInfo?.[key]?.label || settings.checks.find((c) => c.key === key)?.label || key;
 
   // --- header fields
