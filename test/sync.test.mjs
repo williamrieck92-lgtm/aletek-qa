@@ -1,0 +1,146 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { standin } from '../scripts/standin.mjs';
+import { createMemoryBackend } from '../src/store/memory.js';
+import { createRepo } from '../src/store/repo.js';
+import { createApi } from '../src/sync/api.js';
+import { createSync } from '../src/sync/engine.js';
+import { mergeRecord } from '../src/lib/merge.js';
+import { newInspection, finalise, cycleCheck } from '../src/lib/model.js';
+
+let srv, url;
+const USER = 'qa-bdb-blankets@example.com', PW = 'floor-pass';
+before(async () => { srv = await standin(0, { [USER]: PW }); url = `http://localhost:${srv.port}`; });
+after(() => srv.server.close());
+
+const user = { id: 'u', name: 'Tester' };
+const insp = (part) => finalise(newInspection({ site: 'BDB', area: 'blankets', date: '2026-12-08', shift: 'A Day', stk: '1', spf: '2', part, operator: 'Op', inspector: 'QC' }), user);
+
+async function device(cfgUrl = url) {
+  const backend = createMemoryBackend();
+  const repo = createRepo(backend);
+  const api = createApi({ url: cfgUrl, anonKey: 'anon' }, repo);
+  await api.signIn(USER, PW);
+  const sync = createSync({ repo, api });
+  return { backend, repo, api, sync };
+}
+
+test('records saved on one device arrive on another', async () => {
+  const a = await device(), b = await device();
+  for (const p of ['p1', 'p2', 'p3']) await a.repo.save(insp(p));
+  const r = await a.sync.syncNow();
+  assert.equal(r.pushed, 3);
+  assert.equal((await a.repo.outbox()).length, 0);
+  await b.sync.syncNow();
+  const got = (await b.repo.all({ kind: 'inspection' })).map((x) => x.part).sort();
+  assert.ok(['p1', 'p2', 'p3'].every((p) => got.includes(p)));
+  const one = (await b.repo.all()).find((x) => x.part === 'p2');
+  assert.equal(one._dirty, undefined);
+  assert.equal(one.stk, '1');
+});
+
+test('a photo uploads once and downloads on another device', async () => {
+  const a = await device(), b = await device();
+  const rec = { ...insp('photo-part'), photos: [{ key: 'ph-1.jpg', thumb: 'data:x', takenAt: '' }] };
+  await a.repo.putPhoto('ph-1.jpg', new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }));
+  await a.repo.save(rec);
+  assert.equal((await a.sync.syncNow()).photos, 1);
+  assert.equal((await a.sync.syncNow()).photos, 0);
+  assert.ok(srv.objects.has(`qa-photos/BDB/${rec.id}/ph-1.jpg`));
+  await b.sync.syncNow();
+  const blob = await b.sync.photo(await b.repo.get(rec.id), 'ph-1.jpg');
+  assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [1, 2, 3]);
+});
+
+test('the same record edited on two devices keeps the later edit and records the other', async () => {
+  const a = await device(), b = await device();
+  const rec = insp('conflict');
+  await a.repo.save(rec);
+  await a.sync.syncNow();
+  await b.sync.syncNow();
+  const ea = finalise({ ...(await a.repo.get(rec.id)), notes: 'from A' }, user);
+  ea.updatedAt = '2026-12-08T01:00:00.000Z';
+  const eb = finalise({ ...(await b.repo.get(rec.id)), notes: 'from B' }, user);
+  eb.updatedAt = '2026-12-08T02:00:00.000Z';
+  await a.repo.save(ea);
+  await b.repo.save(eb);
+  await a.sync.syncNow();
+  await b.sync.syncNow();
+  await a.sync.syncNow();
+  const fa = await a.repo.get(rec.id), fb = await b.repo.get(rec.id);
+  assert.equal(fa.notes, 'from B');
+  assert.equal(fb.notes, 'from B');
+  const h = fb.history.filter((x) => x.what.startsWith('Edited on two devices'));
+  assert.equal(h.length, 1);
+  assert.equal(h[0].other.notes, 'from A');
+  assert.equal(srv.rows.get(rec.id).data.notes, 'from B');
+});
+
+test('mergeRecord prefers the later edit either way round', () => {
+  const l = { id: 'x', rev: 2, _baseRev: 1, _dirty: true, updatedAt: '2026-12-08T03:00:00Z', notes: 'L', history: [] };
+  const r = { id: 'x', rev: 2, updatedAt: '2026-12-08T01:00:00Z', notes: 'R', history: [] };
+  const m = mergeRecord(l, r);
+  assert.equal(m.notes, 'L');
+  assert.equal(m.rev, 3);
+  assert.equal(m.history.at(-1).other.notes, 'R');
+});
+
+test('the outbox survives a restart and is pushed once', async () => {
+  const a = await device();
+  const rec = insp('restart');
+  await a.repo.save(rec);
+  const repo2 = createRepo(a.backend);
+  assert.deepEqual(await repo2.outbox(), [rec.id]);
+  const sync2 = createSync({ repo: repo2, api: createApi({ url, anonKey: 'anon' }, repo2) });
+  await sync2.syncNow();
+  const before = srv.rows.size;
+  await sync2.syncNow();
+  assert.equal(srv.rows.size, before);
+  assert.equal([...srv.rows.values()].filter((x) => x.id === rec.id).length, 1);
+});
+
+test('an expired sign-in that cannot refresh keeps records queued', async () => {
+  const a = await device();
+  await a.repo.save(insp('expired'));
+  const s = await a.repo.kvGet('session');
+  await a.repo.kvSet('session', { ...s, expires_at: 1, refresh_token: 'bad' });
+  // the app reopened later (a new api reads the stored, expired session)
+  const sync = createSync({ repo: a.repo, api: createApi({ url, anonKey: 'anon' }, a.repo) });
+  await sync.syncNow();
+  assert.equal(sync.status().state, 'signed-out');
+  assert.equal((await a.repo.outbox()).length, 1);
+  assert.equal((await a.repo.all()).length, 1);
+});
+
+test('no connection shows offline with the number waiting', async () => {
+  const a = await device();
+  const api = createApi({ url: 'http://localhost:1', anonKey: 'anon' }, a.repo);
+  const sync = createSync({ repo: a.repo, api });
+  await a.repo.save(insp('o1'));
+  await a.repo.save(insp('o2'));
+  await sync.syncNow();
+  assert.equal(sync.status().state, 'offline');
+  assert.equal(sync.status().waiting, 2);
+});
+
+test('pull pages through more rows than one page', async () => {
+  const a = await device(), b = await device();
+  const recs = Array.from({ length: 12 }, (_, i) => insp(`page${i}`));
+  await a.repo.saveMany(recs);
+  await a.sync.syncNow();
+  const sync = createSync({ repo: b.repo, api: b.api, pageSize: 5 });
+  await sync.syncNow();
+  const parts = new Set((await b.repo.all()).map((x) => x.part));
+  assert.ok(recs.every((r) => parts.has(r.part)));
+});
+
+test('a local edit made while a push is in flight stays queued', async () => {
+  const a = await device();
+  const rec = insp('inflight');
+  await a.repo.save(rec);
+  const ob = await a.repo.outbox();
+  const snapshot = await a.repo.get(rec.id);
+  await a.repo.save(finalise(cycleCheck(await a.repo.get(rec.id), 'threads'), user));
+  await a.repo.markPushed([snapshot]);
+  assert.deepEqual(await a.repo.outbox(), ob);
+});
