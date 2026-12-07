@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aletek QA Inspection</title>
+<meta name="theme-color" content="#1a1819">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./favicon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Aletek QA">
+<meta name="format-detection" content="telephone=no">
+</head>
+<body>
+<div id="app"><p style="font-family:Arial,sans-serif;padding:20px">Loading…</p></div>
+<script>
+/* If the app hasn't started after 12 s, offer to reload its files. Inspections saved on this device are not touched. */
+setTimeout(function(){if(window.__qaReady)return;var a=document.getElementById('app');
+a.innerHTML='<div style="font-family:Arial,sans-serif;padding:24px;max-width:520px"><h1 style="font-size:20px">The app didn\'t start</h1><p>Your inspections on this device are safe. Tap below to reload the app files (needs signal).</p><button id="rb" style="font-size:17px;padding:10px 18px;background:#e30414;color:#fff;border:0;border-radius:6px">Repair and reload</button></div>';
+document.getElementById('rb').onclick=function(){var j=[];
+if(navigator.serviceWorker)j.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(x){return x.unregister()}))}));
+if(window.caches)j.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}));
+Promise.all(j).then(function(){location.reload()},function(){location.reload()})}},12000);
+</script>
+<!--APP-->
+</body>
+</html>

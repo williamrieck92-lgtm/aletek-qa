@@ -7,7 +7,7 @@
 create sequence if not exists public.qa_records_seq;
 
 create table if not exists public.qa_records (
-  id         uuid primary key,
+  id         text primary key,                    -- uuid for inspections; "settings:BDB:blankets", "profile:<user>" for settings
   kind       text not null,
   site       text not null default '',
   area       text not null default '',

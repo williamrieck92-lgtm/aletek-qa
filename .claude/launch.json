@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ncm-pwa",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "pwa/scripts/serve.mjs",
+        "pwa/dist",
+        "5180"
+      ],
+      "port": 5180
+    },
+    {
+      "name": "qa-inspection",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/dev.mjs"
+      ],
+      "port": 5190
+    }
+  ]
+}
