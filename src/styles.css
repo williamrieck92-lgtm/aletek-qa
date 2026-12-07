@@ -101,3 +101,8 @@ svg text{font-family:var(--f)}
 .counter{font-weight:600}
 .banner{background:#fff4e0;border:1px solid #f0c27a;border-radius:8px;padding:10px 12px;margin-bottom:12px}
 @media print{.top,nav.tabs,.noprint{display:none!important}main{padding:0}}
+.printview{position:fixed;inset:0;background:#fff;z-index:120;overflow:auto;padding:16px max(16px,env(safe-area-inset-left));max-width:none}
+.printview .phead{display:flex;gap:14px;align-items:center;margin-bottom:12px;border-bottom:3px solid var(--red);padding-bottom:10px}
+.printview h2{margin-top:18px}
+.printview svg{max-width:760px}
+@media print{body.printing>*:not(.printview){display:none!important}.printview{position:static;overflow:visible;padding:0}.pbreak{break-before:page}tr,img,svg{break-inside:avoid}@page{margin:12mm}}
