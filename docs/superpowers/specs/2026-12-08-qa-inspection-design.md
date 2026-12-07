@@ -61,7 +61,7 @@ The NCM app's whole-database snapshot sync ("two copies changed, pick one") was 
 - Several inspectors enter records at the same time → shared, per-record sync.
 - Fab: **end-of-line check first**; the staged hold-point record is phase 2.
 - Approach 1 (offline PWA with shared sync), plus importing the existing registers and an editable Fab failure-mode list built the same way as Blankets.
-- **[OPEN – see §12] How inspectors sign in.**
+- **Sign-in (decided 2026-12-08, option b):** floor iPads use one shared login per site or area. The inspector picks their name from the people list at the start of the shift; the app remembers it on that device until changed, and it's stamped on every record as `inspector`. QC and supervisors use their own logins on PC, and their records show their own name. The header shows who is inspecting, with a one-tap "Change inspector".
 
 ## 6. Data model
 
@@ -179,9 +179,10 @@ Client:
 - Tests: `node --test` for the logic (week numbers, FTP and rate maths, import parsing against the real files, merging sync conflicts, outbox) and a Playwright end-to-end test (inspect → fail → photo → save; two simulated devices syncing against a stand-in server like `pwa/scripts/standin.mjs`).
 - Hosting: GitHub Pages under the user's `williamrieck1991` account (new repo, e.g. `aletek-qa`); pushing deploys it. Creating the repo and pushing are done only with the user's OK.
 
-## 12. Open – the user's call
+## 12. Sign-in set-up
 
-1. **Sign-in model.** (a) Each inspector has their own login (added by William in Supabase), so records show exactly who did what; or (b) one login per site or area per device, and the inspector picks their name from the people list each shift, which is less admin but relies on people picking honestly. *Recommendation: (b) for the floor iPads, with individual logins for QC and supervisors on PC.*
+- William adds the Supabase users by hand (sign-ups stay off): for example `qa-bdb-blankets@…`, `qa-bdb-fab@…`, `qa-elp-blankets@…`, plus individual QC and supervisor logins. Each login can be given a default site and area (stored in a settings record keyed by user id), so a floor iPad opens on the right screen.
+- Records keep both `updated_by` (the Supabase login) and `inspector` (the name picked), so reports can tell a shared login apart from a named one.
 
 ## 13. Calls made by Claude (check these)
 
