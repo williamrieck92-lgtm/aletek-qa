@@ -58,7 +58,12 @@ export function promptBox(title, label, { value = '', ok = 'OK', required = true
   });
 }
 
-export const field = (label, input) => h('div', { class: 'field' }, h('label', {}, label), input);
+let fid = 0;
+/** A labelled form field; the label is linked to the control so screen readers and tests can find it. */
+export function field(label, input) {
+  if (input instanceof Element) { if (!input.id) input.id = `f${++fid}`; return h('div', { class: 'field' }, h('label', { for: input.id }, label), input); }
+  return h('div', { class: 'field' }, h('label', {}, label), input);
+}
 
 export function selectEl(options, value, attrs = {}) {
   return h('select', attrs, options.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o]; return h('option', { value: v, selected: v === value }, t); }));
