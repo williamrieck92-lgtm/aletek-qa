@@ -70,7 +70,7 @@ is mostly written by one person:
 
 | kind | id | holds | written by |
 |---|---|---|---|
-| `job` | uuid | WO no., part/STK no., drawing no. + rev, quantity, opened by/at, **template snapshot** (stages + lines as they were when opened), stage-level fields (welder name/ID, WPS no., torque wrench ID + calibration due), status cache | opener; header edits by QC |
+| `job` | `job:<site>:<WO, trimmed and upper-cased>` (so the same WO opened on two iPads offline is one job) | WO no., part/STK no., drawing no. + rev, quantity, opened by/at, **template snapshot** (stages + lines as they were when opened), stage-level fields (welder name/ID, WPS no., torque wrench ID + calibration due), status cache | opener; header edits by QC |
 | `jobline` | `jobline:<jobId>:<lineKey>` | result P/F/NA, measured values, photos, note, done by (inspector name on the device), done at | whoever does that line |
 | `jobfilter` | `jobfilter:<jobId>:<n>` | stage 2 filter row: type, serial no., flow direction checked P/F/NA, by, at | operator |
 | `jobsign` | `jobsign:<jobId>:<stage>:<role>` | role (`done` / `verified` / `na` / `final-qc` / `final-sup` / `reopen`), name, at, PIN check passed | signer |
