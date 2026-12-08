@@ -7,8 +7,11 @@ import { renderInspect } from './inspect.js';
 import { renderRegister } from './register.js';
 import { renderReports } from './reports.js';
 import { renderSettings } from './settings.js';
+import { renderJobs } from './jobs.js';
+import { renderJob } from './job.js';
 
-const ROUTES = { inspect: ['Inspect', renderInspect], register: ['Register', renderRegister], reports: ['Reports', renderReports], settings: ['Settings', renderSettings] };
+// jobs: Fabrication only; job: one job, reached from the list (not a tab)
+const ROUTES = { inspect: ['Inspect', renderInspect], jobs: ['Jobs', renderJobs], job: ['', (main, ctx) => renderJob(main, ctx, new URLSearchParams(location.hash.split('?')[1] || '').get('id'))], register: ['Register', renderRegister], reports: ['Reports', renderReports], settings: ['Settings', renderSettings] };
 
 export function mountShell(root, ctx) {
   const main = h('main', { id: 'main' });
@@ -33,7 +36,9 @@ export function mountShell(root, ctx) {
   const route = () => {
     const name = (location.hash.slice(1) || 'inspect').split('?')[0];
     const key = ROUTES[name] ? name : 'inspect';
-    clear(nav, Object.entries(ROUTES).map(([k, [label]]) => h('a', { href: '#' + k, class: k === key ? 'on' : '', 'aria-current': k === key ? 'page' : null }, label)));
+    const tabKey = key === 'job' ? 'jobs' : key;
+    const tabs = Object.entries(ROUTES).filter(([k, [label]]) => label && (k !== 'jobs' || ctx.prefs.area === 'fab'));
+    clear(nav, tabs.map(([k, [label]]) => h('a', { href: '#' + k, class: k === tabKey ? 'on' : '', 'aria-current': k === tabKey ? 'page' : null }, label)));
     current = key;
     const p = ROUTES[key][1](main, ctx);
     if (p?.catch) p.catch((e) => { clear(main, h('div', { class: 'card' }, 'Something went wrong: ' + e.message)); console.error(e); });
@@ -42,7 +47,7 @@ export function mountShell(root, ctx) {
   window.addEventListener('prefs-changed', () => { paintHeader(); route(); });
   // keep read-only screens current as other devices' inspections arrive (never redraw a half-filled inspection)
   let t;
-  window.addEventListener('records-changed', () => { if (current === 'register' || current === 'reports') { clearTimeout(t); t = setTimeout(route, 400); } });
+  window.addEventListener('records-changed', () => { if (current === 'register' || current === 'reports' || current === 'jobs') { clearTimeout(t); t = setTimeout(route, 400); } });
   window.addEventListener('resize', () => document.documentElement.style.setProperty('--toph', header.offsetHeight + 'px'));
   paintHeader();
   route();

@@ -133,6 +133,39 @@ await step('a Settings change made on a page opened before another device change
   assert(s.find((c) => c.key === first.key).active === false, "A's change was lost");
 });
 
+async function toFab(page) {
+  await page.goto(APP + '#jobs');
+  if (await page.getByRole('button', { name: 'Fabrication' }).getAttribute('aria-pressed') !== 'true') await page.getByRole('button', { name: 'Fabrication' }).click();
+  await page.locator('nav.tabs a', { hasText: 'Jobs' }).click();
+}
+
+async function newJob(page, wo, { part = 'P-100', stk = '125400' } = {}) {
+  await toFab(page);
+  await page.getByRole('button', { name: '+ New job' }).click();
+  await page.getByLabel('Work order no.').fill(wo);
+  if (await page.getByLabel('Part no.').isEditable()) {
+    await page.getByLabel('Part no.').fill(part);
+    await page.getByLabel('STK no.').fill(stk);
+    await page.getByLabel('Drawing no.').fill('DWG-1');
+    await page.getByLabel('Drawing rev').fill('B');
+  }
+  await page.getByRole('button', { name: 'Open job' }).click();
+  await page.locator('[data-test=job-head]').waitFor();
+}
+
+await step('a new job opens at stage 1 and the same WO opens the same job', async () => {
+  await newJob(A.page, 'E2E-WO1');
+  assert(/E2E-WO1/.test(await A.page.locator('[data-test=job-head]').textContent()), 'job header');
+  await newJob(A.page, 'e2e-wo1 ');
+  const jobs = await A.page.evaluate(async () => (await window.__qa.repo.all()).filter((r) => r.kind === 'job').length);
+  assert(jobs === 1, `${jobs} job records`);
+  await A.page.goto(APP + '#jobs');
+  const row = A.page.locator('tbody tr', { hasText: 'E2E-WO1' });
+  await row.waitFor();
+  const text = await row.textContent();
+  assert(/Stage 1 – Processing/.test(text) && /In progress/.test(text), 'list row: ' + text);
+});
+
 await step('no sideways scrolling on any tab at iPad landscape and portrait', async () => {
   for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
     await A.page.setViewportSize(vp);
