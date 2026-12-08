@@ -119,7 +119,7 @@ Rules (spec §10, column positions taken from the real files):
   - When `QA_FIXTURES` is set: the real El Paso `Register.xlsx` gives 774 failures (±0), and the real BDB blankets file has ≥ 1 warning (the `46085` row)
 - [ ] **Step 2:** Run `npm test`. Expected: FAIL.
 - [ ] **Step 3:** Implement `import.js`.
-- [ ] **Step 4:** Run `npm test`, then `QA_FIXTURES="C:/Users/WilliamR/Downloads" npm test`. Expected: PASS for both.
+- [ ] **Step 4:** Run `npm test`, then `QA_FIXTURES="<folder with the real workbooks>" npm test`. Expected: PASS for both.
 - [ ] **Step 5:** Commit `feat: import existing QA registers`.
 
 ### Task 4: Local store, outbox and sync engine
