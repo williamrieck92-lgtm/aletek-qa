@@ -117,7 +117,13 @@ export function jobStatus(parts) {
 /** Stage 7 lines the person enters or the end-of-line inspection supplies (7.5, 7.6). */
 export function finalLinesOk(parts) {
   const st = (parts.job?.template?.stages || []).find((s) => s.final);
-  return activeLines(st).filter((l) => l.source === 'eol' || l.source === 'manual').every((l) => parts.lines.get(l.key)?.result === 'pass');
+  return activeLines(st).filter((l) => l.source === 'eol' || l.source === 'manual').every((l) => {
+    const e = parts.lines.get(l.key);
+    if (e?.result === 'pass') return true;
+    // a failed final inspection accepted on its NCR (use as is) counts; rework or scrap needs a passing re-inspection
+    const n = parts.ncrs.get(l.key);
+    return e?.result === 'fail' && n?.disposition === 'use-as-is' && n.closedAt && String(n.closedAt) >= String(e.at);
+  });
 }
 
 /** null when `name` may sign Verified for the stage, otherwise the reason. */
@@ -143,4 +149,11 @@ export function stage7Auto(parts) {
   }));
   const ncrs = !open.length && [...parts.ncrs.values()].every((n) => n.disposition);
   return { '7.1': holds, '7.2': lines, '7.3': !!photos, '7.4': ncrs };
+}
+
+/** The job's end-of-line (stage 7.5) inspection: the latest one saved against it. */
+export function eolFor(records, id) {
+  let best = null;
+  for (const r of records) if (r.kind === 'inspection' && r.jobId === id && !r.deleted && (!best || String(r.createdAt) > String(best.createdAt))) best = r;
+  return best;
 }

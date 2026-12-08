@@ -4,12 +4,16 @@ import { newInspection, cycleCheck, finalise, makeRecheck } from '../lib/model.j
 import { todayISO, addDays } from '../lib/dates.js';
 import { NO_INITIALS } from '../lib/defaults.js';
 import { photoButtons, thumbStrip, openPhoto } from './photos.js';
+import { lineId } from '../lib/jobs.js';
 
 const ICON = { pass: '✓', fail: '✗', na: '–' };
 const WORD = { pass: 'Pass', fail: 'Fail', na: 'Not applicable' };
 
 export async function renderInspect(main, ctx) {
-  const editId = new URLSearchParams(location.hash.split('?')[1] || '').get('id');
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  const editId = qs.get('id');
+  // #inspect?job=<id>: the stage 7.5 end-of-line inspection for an in-process job
+  const forJob = !editId && qs.get('job') ? (await ctx.repo.get(qs.get('job'))) || null : null;
   let editing = editId ? (await ctx.repo.get(editId)) || null : null;
   const site = editing?.site || ctx.prefs.site, area = editing?.area || ctx.prefs.area;
   const settings = await ctx.settingsFor(site, area);
@@ -20,6 +24,7 @@ export async function renderInspect(main, ctx) {
 
   const fresh = () => newInspection({ site, area, date: hdr.date, shift: hdr.shift, stk: hdr.stk, spf: hdr.spf, inspector: ctx.prefs.inspector, checks: settings.checks });
   let draft = editing ? structuredClone(editing) : fresh();
+  if (forJob) Object.assign(draft, { stk: forJob.stk || draft.stk, part: forJob.part || '', jobId: forJob.id });
 
   const saveHdr = () => (editing ? null : ctx.repo.kvSet(hdrKey, { ...hdr, day: todayISO() })); // editing an old record never changes the header for new parts
   const checkLabel = (key) => draft.checkInfo?.[key]?.label || settings.checks.find((c) => c.key === key)?.label || key;
@@ -103,7 +108,8 @@ export async function renderInspect(main, ctx) {
   }
 
   function paintBanner() {
-    clear(banner, editing ? h('div', { class: 'banner' }, `Editing the inspection of part ${editing.part} (${fmtDate(editing.date)}). `, h('a', { href: '#register' }, 'Back to the register'))
+    clear(banner, forJob ? h('div', { class: 'banner' }, `Final inspection (FRM-136 7.5) for WO ${forJob.wo}. Saving returns to the job. `, h('a', { href: `#job?id=${encodeURIComponent(forJob.id)}` }, 'Back to the job'))
+      : editing ? h('div', { class: 'banner' }, `Editing the inspection of part ${editing.part} (${fmtDate(editing.date)}). `, h('a', { href: '#register' }, 'Back to the register'))
       : draft.recheckOf ? h('div', { class: 'banner' }, `Re-check of part ${draft.part} after rework. It won't count as a first-time result. `, h('button', { class: 'btn', onclick: () => { draft = fresh(); fill(); } }, 'Cancel re-check')) : null);
   }
 
@@ -128,6 +134,11 @@ export async function renderInspect(main, ctx) {
     toast(`Saved – part ${rec.part} ${rec.result === 'fail' ? `FAIL (${fl})` : 'PASS'}`);
     clear(lastSaved, '✓ Saved part ', h('b', {}, rec.part), ` (STK ${rec.stk}) – ${rec.result === 'fail' ? `FAIL (${fl})` : 'PASS'} at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. `, h('a', { href: '#register' }, 'See it in the register'));
     if (editing) { location.hash = '#register'; return; }
+    if (forJob) {
+      await saveFinalLine(ctx, forJob, rec);
+      location.hash = `#job?id=${encodeURIComponent(forJob.id)}`;
+      return;
+    }
     draft = fresh();
     fill();
     paintCounter();
@@ -169,4 +180,18 @@ export async function renderInspect(main, ctx) {
   fill();
   paintCounter();
   if (!editing) (draft.stk ? part : stk).focus({ preventScroll: true });
+}
+
+// The job's line 7.5 follows its end-of-line inspection: pass ticks it; fail holds the job until an NCR is closed.
+async function saveFinalLine(ctx, job, insp) {
+  const id = lineId(job.id, '7.5');
+  const prev = await ctx.repo.get(id);
+  const t = new Date().toISOString();
+  const result = insp.result === 'fail' ? 'fail' : 'pass';
+  await ctx.repo.save({
+    ...(prev || { id, kind: 'jobline', site: job.site, area: job.area, date: job.date, jobId: job.id, key: '7.5', stage: 7, values: {}, photos: [], note: '', rev: 0, deleted: false, history: [] }),
+    result, inspection: insp.id, by: ctx.prefs.inspector || ctx.user().name, at: t, deleted: false,
+    rev: (prev?.rev || 0) + 1, updatedAt: t, updatedBy: ctx.user().id,
+    history: [...(prev?.history || []), { at: t, by: ctx.user().name, what: `7.5 final inspection ${result === 'pass' ? 'Pass' : 'Fail'}` }],
+  });
 }

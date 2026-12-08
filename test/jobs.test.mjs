@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FRM136_V1 } from '../src/lib/frm136.js';
-import { jobId, lineId, signId, ncrId, filterId, newJob, jobParts, lineCanPass, jobStatus, canVerify, stage7Auto } from '../src/lib/jobs.js';
+import { jobId, lineId, signId, ncrId, filterId, newJob, jobParts, lineCanPass, jobStatus, canVerify, stage7Auto, eolFor } from '../src/lib/jobs.js';
 
 const T = (m) => `2026-12-09T0${m}:00:00.000Z`; // times in order: T(1) < T(2) …
 const job0 = () => newJob({ site: 'BDB', area: 'fab', wo: 'WO123', part: 'P-1', stk: '125330', drawing: 'D-9', drawingRev: 'B', qty: 2, openedBy: 'Op One', date: '2026-12-09', template: FRM136_V1 });
@@ -134,4 +134,36 @@ test('record ids are stable per job, line, stage and role', () => {
   assert.equal(lineId(id, '3.5'), `jobline:${id}:3.5`);
   assert.equal(signId(id, 4, 'verified'), `jobsign:${id}:4:verified`);
   assert.equal(filterId(id, 2), `jobfilter:${id}:2`);
+});
+
+test('eolFor picks the latest inspection linked to the job', () => {
+  const job = job0();
+  const insp = (id, at, extra = {}) => ({ id, kind: 'inspection', jobId: job.id, createdAt: at, deleted: false, result: 'pass', ...extra });
+  const recs = [insp('a', T(1), { result: 'fail' }), insp('b', T(3)), insp('c', T(5), { deleted: true }), { ...insp('d', T(6)), jobId: 'job:BDB:OTHER' }];
+  assert.equal(eolFor(recs, job.id).id, 'b');
+  assert.equal(eolFor([], job.id), null);
+});
+
+test('final release needs both final signatures', () => {
+  const job = job0();
+  const recs = [job, sign(job, 2, 'na', 'Op One')];
+  for (const n of [1, 3, 4, 5, 6]) recs.push(...released(job, n));
+  recs.push(line(job, '7.5', 'pass'), line(job, '7.6', 'pass'));
+  assert.equal(jobStatus(jobParts(recs, job.id)).state, 'ready-final');
+  recs.push(sign(job, 7, 'final-qc', 'QC Two'));
+  assert.equal(jobStatus(jobParts(recs, job.id)).state, 'ready-final');
+  recs.push(sign(job, 7, 'final-sup', 'Sup Four'));
+  assert.equal(jobStatus(jobParts(recs, job.id)).state, 'released');
+});
+
+test('a failed final inspection closed as use-as-is lets the job be released', () => {
+  const job = job0();
+  const recs = [job, sign(job, 2, 'na', 'Op One')];
+  for (const n of [1, 3, 4, 5, 6]) recs.push(...released(job, n));
+  recs.push(line(job, '7.5', 'fail', { at: T(3) }), line(job, '7.6', 'pass'));
+  assert.equal(jobStatus(jobParts(recs, job.id)).state, 'on-hold');
+  const ncr = { id: ncrId(job.id, '7.5'), kind: 'jobncr', jobId: job.id, key: '7.5', ncr: 'NCR-9', disposition: 'use-as-is', closedBy: 'QC Two', closedAt: T(4), deleted: false };
+  assert.equal(jobStatus(jobParts([...recs, ncr], job.id)).state, 'ready-final');
+  const rework = { ...ncr, disposition: 'rework' };
+  assert.equal(jobStatus(jobParts([...recs, rework], job.id)).state, 'in-progress', 'rework needs a passing re-inspection');
 });

@@ -250,6 +250,51 @@ await step('two iPads on one job keep both lines', async () => {
   assert(both[0] === 'pass' && both[1] === 'pass', 'lines: ' + both.join(','));
 });
 
+// stages 1–6 done through the records (stage 2 not applicable), so stage 7 can be tested on its own
+async function seedToStage7(page, wo) {
+  await newJob(page, wo);
+  await page.evaluate(async (wo) => {
+    const q = window.__qa; const id = 'job:BDB:' + wo; const t = new Date().toISOString();
+    const job = await q.repo.get(id);
+    await q.repo.save({ ...job, fields: { welder: 'W-1', wps: 'WPS-9', torqueId: 'TW-3', calDue: '2099-01-01' }, rev: job.rev + 1, updatedAt: t });
+    const base = { site: 'BDB', area: 'fab', date: job.date, jobId: id, rev: 1, updatedAt: t, deleted: false, history: [] };
+    for (const st of job.template.stages.filter((s) => !s.final && s.n !== 2)) {
+      for (const l of st.lines) {
+        await q.repo.save({ ...base, id: 'jobline:' + id + ':' + l.key, kind: 'jobline', key: l.key, stage: st.n, result: 'pass', note: '', by: 'Op One', at: t,
+          values: Object.fromEntries((l.measures || []).map((m) => [m.key, m.text ? 'X1' : '10'])), photos: l.photo ? [{ key: 'seed-' + l.key, thumb: '', uploadedAt: t }] : [] });
+      }
+      for (const [role, name] of [['done', 'Op One'], ['verified', 'QC Two']]) await q.repo.save({ ...base, id: 'jobsign:' + id + ':' + st.n + ':' + role, kind: 'jobsign', stage: st.n, role, name, at: t });
+    }
+    await q.repo.save({ ...base, id: 'jobsign:' + id + ':2:na', kind: 'jobsign', stage: 2, role: 'na', name: 'Op One', at: t });
+  }, wo);
+  await page.goto(APP + '#jobs');
+  await page.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:' + wo));
+  await page.locator('[data-stage="7"] [data-test=stage-open]').waitFor();
+}
+
+await step('stage 7 runs the end-of-line check and final release needs QC and a supervisor', async () => {
+  const p = A.page;
+  await seedToStage7(p, 'E2E-WO3');
+  for (const k of ['7.1', '7.2', '7.3', '7.4']) assert(/Yes/.test(await p.locator(`[data-line="${k}"]`).textContent()), k + ' should be Yes');
+  await p.locator('[data-test=final-inspection]').click();
+  await p.locator('[data-test=save]').waitFor();
+  assert((await p.getByLabel('STK number').inputValue()) === '125400', 'STK prefilled');
+  assert((await p.getByLabel('Part number').inputValue()) === 'P-100', 'part prefilled');
+  await p.locator('[data-test=save]').click();
+  await p.locator('[data-test=job-head]').waitFor();
+  assert(/Pass/.test(await p.locator('[data-line="7.5"]').textContent()), '7.5 should show the final inspection passed');
+  const eol = await p.evaluate(async () => (await window.__qa.repo.all()).find((r) => r.kind === 'inspection' && r.jobId === 'job:BDB:E2E-WO3'));
+  assert(eol && eol.firstTime && eol.result === 'pass' && eol.area === 'fab', 'end-of-line inspection saved for the job');
+  await p.locator('[data-line="7.6"] [data-res=pass]').click();
+  await p.locator('[data-line="7.6"] [data-res=pass].on').waitFor();
+  await signAs(p, '[data-test=sign-final-qc]', 'QC Two');
+  await signAs(p, '[data-test=sign-final-sup]', 'Sup Four');
+  await p.locator('[data-test=job-head]', { hasText: 'Released for dispatch' }).waitFor();
+  await p.goto(APP + '#jobs');
+  await p.getByLabel('Status').selectOption('released');
+  assert(/E2E-WO3/.test(await p.locator('tbody').textContent()), 'released job in the list');
+});
+
 await step('no sideways scrolling on any tab at iPad landscape and portrait', async () => {
   for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
     await A.page.setViewportSize(vp);

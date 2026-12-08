@@ -188,9 +188,30 @@ export async function renderJob(main, ctx, id) {
 
   function finalStage(st) {
     const auto = stage7Auto(parts);
-    return h('div', {}, activeLines(st).map((l) => h('div', { class: 'jline', 'data-line': l.key },
-      h('div', { class: 'jl-text' }, h('b', {}, `${l.key} `), l.text),
-      l.source?.startsWith('auto') ? h('span', { class: `res ${auto[l.key] ? 'pass' : 'fail'}` }, auto[l.key] ? 'Yes' : 'Not yet') : h('span', { class: 'mut small' }, 'Final inspection – next step'))));
+    const editable = status.state !== 'released' && status.stage === st.n && status.state !== 'on-hold';
+    const yes = (ok) => h('span', { class: `res ${ok ? 'pass' : 'fail'}` }, ok ? 'Yes' : 'Not yet');
+    const row = (l, ...right) => h('div', { class: 'jline', 'data-line': l.key }, h('div', { class: 'jl-text' }, h('b', {}, `${l.key} `), l.text, ...right.filter((x) => x?.classList?.contains('mut'))), ...right.filter((x) => !x?.classList?.contains('mut')));
+    const lines = activeLines(st).map((l) => {
+      const e = parts.lines.get(l.key);
+      if (l.source?.startsWith('auto')) return row(l, yes(auto[l.key]));
+      if (l.source === 'eol') {
+        const info = e?.result ? h('div', { class: 'mut small' }, `Final inspection ${RES_LABEL[e.result]} · ${e.by} · ${when(e.at)}`) : h('div', { class: 'mut small' }, 'The end-of-line Fab inspection for this unit; it counts in first-time pass.');
+        return row(l, info, e?.result ? yes(e.result === 'pass') : null,
+          editable && e?.result !== 'pass' ? h('button', { class: 'btn dark', 'data-test': 'final-inspection', onclick: () => { location.hash = `#inspect?job=${encodeURIComponent(job.id)}`; } }, e?.result ? 'Inspect again' : 'Do the final inspection') : null);
+      }
+      return row(l, e?.result ? h('div', { class: 'mut small' }, `${e.by} · ${when(e.at)}`) : null,
+        h('div', { class: 'btns' }, h('button', { class: `rbtn pass${e?.result === 'pass' ? ' on' : ''}`, 'data-res': 'pass', disabled: !editable, onclick: () => saveLine(l, { result: 'pass', by: me(), at: new Date().toISOString() }, `${l.key} Yes`).then(redraw) }, 'Yes'),
+          h('button', { class: `rbtn na${e && e.result !== 'pass' ? ' on' : ''}`, 'data-res': 'no', disabled: !editable, onclick: () => saveLine(l, { result: '', by: me(), at: new Date().toISOString() }, `${l.key} No`).then(redraw) }, 'No')));
+    });
+    const qc = parts.signs.get(`${st.n}:final-qc`), sup = parts.signs.get(`${st.n}:final-sup`);
+    const ready = status.state === 'ready-final';
+    const other = (role) => (name) => { const s = parts.signs.get(`${st.n}:${role}`); return s && s.name.toLowerCase() === name.toLowerCase() ? 'The two final signatures must be different people' : null; };
+    return h('div', {}, h('p', { class: 'mut small', style: { marginTop: 0 } }, 'The unit is released only when every check below is Yes.'), lines,
+      h('div', { class: 'hold' }, h('div', { class: 'mut small', style: { fontWeight: 700 } }, 'FINAL RELEASE – unit approved for dispatch'),
+        sigLine(st.n, 'final-qc', 'Final inspection by (QC)'), sigLine(st.n, 'final-sup', 'Released by (production supervisor)'),
+        status.state === 'released' ? h('div', { class: 'res pass' }, 'Released for dispatch') : h('div', { class: 'btns' },
+          !qc ? h('button', { class: 'btn dark', 'data-test': 'sign-final-qc', disabled: !ready, onclick: () => sign(st.n, 'final-qc', { title: 'Final inspection by (QC)', role: 'qc', exclude: other('final-sup') }) }, 'Final inspection by (QC)') : null,
+          !sup ? h('button', { class: 'btn pri', 'data-test': 'sign-final-sup', disabled: !ready, onclick: () => sign(st.n, 'final-sup', { title: 'Released by (production supervisor)', role: 'supervisor', exclude: other('final-qc') }) }, 'Released by (supervisor)') : null)));
   }
 
   const roleCache = {};
