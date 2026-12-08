@@ -114,6 +114,20 @@ await step('offline: saves wait, the app reopens with no signal, then each uploa
   assert(await B.page.evaluate(async () => (await window.__qa.repo.all()).some((r) => r.part === 'OFF-2' && r.result === 'fail')), 'B did not get OFF-2');
 });
 
+await step('a Settings change made on a page opened before another device changed the lists keeps both changes', async () => {
+  await A.page.goto(APP + '#settings');
+  await A.page.locator('main .card').first().waitFor();
+  // B adds a check while A's Settings page is already showing the old lists; A then syncs in the background
+  await B.page.evaluate(async () => { const s = await window.__qa.settingsFor(); await window.__qa.saveSettings({ ...s, checks: [...s.checks, { key: 'fromb', label: 'From B', mode: s.modes[0].name, optional: false, active: true }] }, 'Added check From B'); });
+  await syncNow(B.page); await syncNow(A.page);
+  const first = await A.page.evaluate(async () => (await window.__qa.settingsFor()).checks[0]);
+  await A.page.getByRole('button', { name: `${first.label}: on` }).click();
+  await A.page.waitForTimeout(300);
+  const s = await A.page.evaluate(async () => (await window.__qa.settingsFor()).checks);
+  assert(s.some((c) => c.key === 'fromb'), "B's new check was lost");
+  assert(s.find((c) => c.key === first.key).active === false, "A's change was lost");
+});
+
 await step('no sideways scrolling on any tab at iPad landscape and portrait', async () => {
   for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
     await A.page.setViewportSize(vp);
@@ -125,6 +139,28 @@ await step('no sideways scrolling on any tab at iPad landscape and portrait', as
       assert(sw <= cw, `${tab} at ${vp.width}×${vp.height}: scrollWidth ${sw} > ${cw}`);
     }
   }
+});
+
+await step('a floor iPad whose sign-in ran out keeps working and asks to sign in again', async () => {
+  await A.page.goto(APP + '#inspect');
+  await A.page.locator('nav.tabs').waitFor();
+  await A.page.evaluate(() => window.__qa.repo.kvSet('session', null));
+  await A.page.reload();
+  await A.page.locator('nav.tabs').waitFor({ timeout: 5000 });
+  await A.page.locator('.top .chip', { hasText: 'Sign in again' }).waitFor({ timeout: 5000 });
+  await inspect(A.page, { part: 'NOSIGN-1' });
+  assert((await A.page.evaluate(async () => (await window.__qa.repo.outbox()).length)) >= 1, 'inspection not kept for upload');
+  // tapping the chip's "Sign in again" opens the sign-in page
+  await A.page.locator('.top .chip').first().click();
+  await A.page.getByRole('button', { name: 'Sign in again', exact: true }).click();
+  await A.page.getByLabel('Email').waitFor({ timeout: 5000 });
+  await A.page.getByLabel('Email').fill(EMAIL);
+  await A.page.getByLabel('Password').fill(PW);
+  await A.page.getByRole('button', { name: 'Sign in' }).click();
+  await A.page.locator('nav.tabs').waitFor();
+  await syncNow(A.page);
+  assert([...cloud.rows.values()].some((r) => r.data.part === 'NOSIGN-1'), 'did not upload after signing in again');
+  assert(!(await A.page.evaluate(() => sessionStorage.getItem('qa-signin'))), 'sign-in flag left set');
 });
 
 await step('no console errors', async () => { assert(!errors.length, errors.join('\n')); });

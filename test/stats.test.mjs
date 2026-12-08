@@ -69,3 +69,13 @@ test('byCheck, byPart and byShift', () => {
   assert.deepEqual(s.byPart, [{ part: 'A', count: 1 }]);
   assert.deepEqual(s.byShift.find((x) => x.shift === 'B Day'), { shift: 'B Day', checked: 1, failedParts: 1 });
 });
+
+test('register-only failures without their day total do not count as failed parts', () => {
+  const recs = [insp({ site: 'ELP', date: '2025-12-01', result: 'fail', countedInTally: true, operator: 'Ann', failures: [fail('Pinning', '', 'Ann')] })];
+  const s = summarise(filterRecords([...recs, { id: 't', kind: 'tally', site: 'ELP', area: 'blankets', date: '2025-12-01', checked: 31, failed: 1 }], { person: 'Ann' }));
+  assert.equal(s.checked, 0);
+  assert.equal(s.failedParts, 0);
+  assert.equal(s.passed, 0);
+  assert.equal(s.failures, 1);
+  assert.equal(s.byMode[0].mode, 'Pinning');
+});

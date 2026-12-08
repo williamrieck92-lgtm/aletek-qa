@@ -118,3 +118,23 @@ test('real files (QA_FIXTURES)', { skip: !FIX || !fs.existsSync(path.join(FIX ||
   assert.equal(detectWorkbook(load('12. December Fab QA Checklist and Register - Copy.xlsx')), 'bdb-fab');
   assert.ok(fab.records.some((x) => x.part === '2300-034' && x.result === 'fail' && x.failures.some((f) => f.note.includes('jig'))));
 });
+
+test('ids come from the row content: an inserted row or a reused sheet name does not shift or collide', () => {
+  const ids = (s) => new Map(parseWorkbook(s, opts).records.filter((r) => r.kind === 'inspection').map((r) => [r.part, r.id]));
+  const base = blankets();
+  const shifted = blankets();
+  shifted['QA Checklist Wk 1'].splice(1, 0, blRow('000-001', 'Pass'));
+  const a = ids(base), b = ids(shifted);
+  assert.equal(a.get('142-808'), b.get('142-808'));
+  assert.equal(a.get('177-683'), b.get('177-683'));
+  const nextYear = blankets();
+  nextYear['QA Checklist Wk 1'][1][0] += 364; nextYear['QA Checklist Wk 1'][2][0] += 364;
+  assert.notEqual(ids(nextYear).get('142-808'), a.get('142-808'));
+});
+
+test('El Paso: a copied sheet adds no duplicate failures', () => {
+  const s = elpaso();
+  s['WK49 (2)'] = structuredClone(s.WK49);
+  const r = parseWorkbook(s, opts);
+  assert.equal(r.records.filter((x) => x.kind === 'inspection').length, 8);
+});

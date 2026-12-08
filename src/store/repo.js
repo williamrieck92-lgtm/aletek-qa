@@ -1,6 +1,13 @@
 // Records on this device plus the outbox of changes waiting to sync.
 import { mergeRecord } from '../lib/merge.js';
 
+const IGNORE = new Set(['rev', 'history', 'updatedAt', 'updatedBy', 'device', '_dirty', '_baseRev']);
+/** Same record apart from bookkeeping (rev, history, who/when saved). */
+export function sameContent(a, b) {
+  const pick = (r) => JSON.stringify(Object.keys(r).filter((k) => !IGNORE.has(k)).sort().map((k) => [k, r[k]]));
+  return pick(a) === pick(b);
+}
+
 export function createRepo(backend) {
   const events = new EventTarget();
   const changed = () => {
@@ -14,6 +21,11 @@ export function createRepo(backend) {
   async function prepare(rec) {
     const prev = await backend.get('records', rec.id);
     const baseRev = prev ? (prev._dirty ? prev._baseRev ?? 0 : prev.rev ?? 0) : 0;
+    // The screen was opened on an older copy and another device's change arrived meanwhile: keep both.
+    if (prev && rec.rev && prev.rev >= rec.rev && !sameContent(prev, rec)) {
+      const merged = mergeRecord({ ...rec, _dirty: true, _baseRev: rec.rev - 1 }, prev);
+      return { ...merged, _baseRev: baseRev };
+    }
     return { ...rec, _dirty: true, _baseRev: rec._baseRev ?? baseRev };
   }
 
@@ -39,7 +51,12 @@ export function createRepo(backend) {
       await withOutbox(async (ob) => {
         for (const s of sent) {
           const cur = await backend.get('records', s.id);
-          if (!cur || cur.rev !== s.rev || JSON.stringify(cur.history) !== JSON.stringify(s.history)) continue;
+          if (!cur) continue;
+          if (cur.rev !== s.rev || JSON.stringify(cur.history) !== JSON.stringify(s.history)) {
+            // changed while it was being sent: what was sent is now the server's copy, the newer edit stays queued
+            await backend.put('records', s.id, { ...cur, _baseRev: s.rev });
+            continue;
+          }
           const { _dirty, _baseRev, ...clean } = cur;
           await backend.put('records', s.id, clean);
           ob.delete(s.id);
@@ -55,7 +72,11 @@ export function createRepo(backend) {
       for (const row of rows) {
         const remote = row.data;
         const local = await backend.get('records', remote.id);
-        if (local?._dirty) {
+        if (local?._dirty && sameContent(local, remote)) {
+          await backend.put('records', remote.id, remote); // the same change made on both devices
+          await withOutbox((ob) => ob.delete(remote.id));
+          n++;
+        } else if (local?._dirty) {
           if (!(remote.rev > (local._baseRev ?? 0))) continue; // our own echo or older
           const merged = mergeRecord(local, remote);
           await backend.put('records', merged.id, merged);

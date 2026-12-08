@@ -31,6 +31,6 @@ async function details(ctx) {
     h('p', {}, h('b', {}, 'Signed in as: '), email || 'not signed in'),
     h('p', { class: 'mut small' }, 'Inspections save on this device first and upload when there is a connection. Every device sees everyone\'s inspections.'));
   const actions = [h('button', { class: 'btn dark', onclick: async () => { d.close(); await ctx.sync.syncNow(); toast(label(ctx.sync.status())); } }, 'Sync now')];
-  if (s.state === 'signed-out') actions.unshift(h('button', { class: 'btn pri', onclick: async () => { await ctx.api.signOut(); location.reload(); } }, 'Sign in again'));
+  if (s.state === 'signed-out' || !email) actions.unshift(h('button', { class: 'btn pri', onclick: async () => { await ctx.api.signOut(); sessionStorage.setItem('qa-signin', '1'); location.reload(); } }, 'Sign in again'));
   const d = sheet('Sync', body, { actions });
 }

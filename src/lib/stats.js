@@ -35,6 +35,8 @@ export function summarise(records) {
   const checks = new Map(); const parts = new Map();
   const cells = {}; const totals = {}; const modeSet = new Set();
   let checked = 0, failedParts = 0, failures = 0;
+  // Register-only failures (El Paso) count as failed parts only with their day's total, or FTP would go below zero.
+  const tallied = new Set(records.filter((r) => r.kind === 'tally' && !r.deleted).map((r) => `${r.site}|${r.area}|${r.date}`));
 
   for (const r of records) {
     if (r.deleted) continue;
@@ -54,6 +56,7 @@ export function summarise(records) {
       modeSet.add(mode);
     }
     if (!r.firstTime) continue;
+    if (r.countedInTally && !tallied.has(`${r.site}|${r.area}|${r.date}`)) continue;
     const failed = r.result === 'fail';
     if (failed) { failedParts++; dayOf(r.date).failedParts++; if (r.part) bump(parts, r.part); }
     if (!r.countedInTally) { checked++; dayOf(r.date).checked++; }

@@ -53,8 +53,13 @@ async function main() {
     if (!ctx.prefs.inspector) await pickInspector(ctx, { first: true });
     mountShell(root, ctx);
   };
-  if (await api.signedIn()) await start();
-  else renderSignIn(root, ctx, start);
+  // A floor iPad whose sign-in ran out still opens and saves; the chip asks to sign in again.
+  // The sign-in page shows only on first use or when someone asked for it (qa-signin flag).
+  const asked = sessionStorage.getItem('qa-signin');
+  const signedIn = () => { sessionStorage.removeItem('qa-signin'); return start(); };
+  if (await api.signedIn()) await signedIn();
+  else if (ctx.prefs.inspector && !asked) await start();
+  else renderSignIn(root, ctx, signedIn);
   window.__qaReady = true;
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('./sw.js').catch(() => {});

@@ -23,8 +23,31 @@ create index if not exists qa_records_seq_idx on public.qa_records (seq);
 create index if not exists qa_records_site_area_date_idx on public.qa_records (site, area, date);
 
 -- Every insert or update gets a new sequence number, so devices can ask for "everything after n".
+-- Two devices editing the same record: an update that doesn't raise rev was made from an older copy.
+-- Then the later edit (by its own updatedAt) is kept, rev goes up by one, and the other version is kept
+-- in the record's history, so neither edit is silently lost. (The test stand-in, scripts/standin.mjs, does the same.)
 create or replace function public.qa_records_touch() returns trigger language plpgsql as $$
+declare
+  win  jsonb;
+  lose jsonb;
+  r    integer;
 begin
+  if tg_op = 'UPDATE' and new.rev <= old.rev then
+    if new.data = old.data then
+      return old;
+    end if;
+    if coalesce(new.data->>'updatedAt', '') > coalesce(old.data->>'updatedAt', '') then
+      win := new.data; lose := old.data;
+    else
+      win := old.data; lose := new.data;
+    end if;
+    r := old.rev + 1;
+    new.rev := r;
+    new.deleted := coalesce((win->>'deleted')::boolean, false);
+    new.data := jsonb_set(win, '{rev}', to_jsonb(r)) || jsonb_build_object('history',
+      coalesce(win->'history', '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+        'at', now(), 'by', 'sync', 'what', 'Edited on two devices – kept the later version', 'other', lose - 'history')));
+  end if;
   new.seq := nextval('public.qa_records_seq');
   new.updated_at := now();
   new.updated_by := auth.uid();

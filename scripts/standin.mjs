@@ -12,9 +12,18 @@ export function standin(port = 54321, users = { 'me@example.com': 'secret-pass' 
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS' };
   const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { ...cors, 'Content-Type': type }); res.end(typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body)); };
   const read = (req) => new Promise((ok) => { const b = []; req.on('data', (c) => b.push(c)); req.on('end', () => ok(Buffer.concat(b))); });
-  const userOf = (req) => { const m = /Bearer tok-(.+)$/.exec(req.headers.authorization || ''); return m ? m[1] : null; };
+  const userOf = (req) => { const m = /Bearer tok-(.+)$/.exec(req.headers.authorization || ''); return m && Object.values(ids).includes(m[1]) ? m[1] : null; };
   const token = (uid, email) => ({ access_token: `tok-${uid}`, refresh_token: `ref-${uid}`, expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email } });
 
+  // Same rule as the qa_records_touch trigger: an update that isn't newer than the stored row is a two-devices edit.
+  const guard = (old, r) => {
+    if (!old || r.rev > old.rev) return r;
+    if (JSON.stringify(r.data) === JSON.stringify(old.data)) return old;
+    const [win, lose] = String(r.data.updatedAt || '') > String(old.data.updatedAt || '') ? [r.data, old.data] : [old.data, r.data];
+    const rev = old.rev + 1;
+    const { history: _h, ...other } = lose;
+    return { ...r, rev, deleted: !!win.deleted, data: { ...win, rev, history: [...(win.history || []), { at: new Date().toISOString(), by: 'sync', what: 'Edited on two devices – kept the later version', other }] } };
+  };
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x');
     const body = await read(req);
@@ -31,12 +40,15 @@ export function standin(port = 54321, users = { 'me@example.com': 'secret-pass' 
     if (!uid) return send(res, 401, { message: 'JWT required' });
     if (u.pathname === '/rest/v1/qa_records') {
       if (req.method === 'GET') {
+        const inIds = /^in\.\((.*)\)$/.exec(u.searchParams.get('id') || '');
+        if (inIds) { const want = new Set(inIds[1].split(',').map((x) => x.replace(/^"|"$/g, ''))); return send(res, 200, [...rows.values()].filter((r) => want.has(r.id))); }
         const after = Number((u.searchParams.get('seq') || 'gt.0').replace('gt.', ''));
         const limit = Number(u.searchParams.get('limit') || 1000);
-        return send(res, 200, [...rows.values()].filter((r) => r.seq > after).sort((a, b) => a.seq - b.seq).slice(0, limit));
+        const list = [...rows.values()].filter((r) => r.seq > after).sort((a, b) => a.seq - b.seq).slice(0, limit);
+        return send(res, 200, u.searchParams.get('select') === 'id,seq,rev' ? list.map(({ id, seq: q, rev }) => ({ id, seq: q, rev })) : list);
       }
       if (req.method === 'POST') {
-        for (const r of JSON.parse(body.toString())) rows.set(r.id, { ...r, updated_by: uid, seq: ++seq, updated_at: new Date().toISOString() });
+        for (const r of JSON.parse(body.toString())) rows.set(r.id, { ...guard(rows.get(r.id), r), updated_by: uid, seq: ++seq, updated_at: new Date().toISOString() });
         return send(res, 201, '');
       }
     }

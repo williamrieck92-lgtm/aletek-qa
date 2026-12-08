@@ -11,14 +11,15 @@ export function createApi(cfg, kv) {
   const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
   let session; // cached from kv
 
-  async function call(path, init = {}, auth = true) {
+  async function call(path, init = {}, auth = true, retried = false) {
     const h = new Headers(init.headers);
     h.set('apikey', cfg.anonKey);
-    if (auth) h.set('Authorization', `Bearer ${await token()}`);
+    if (auth) h.set('Authorization', `Bearer ${await token(retried)}`);
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 30000);
     try {
       const res = await fetch(base + path, { ...init, headers: h, signal: ctl.signal });
+      if (res.status === 401 && auth && !retried) return call(path, init, auth, true); // token rejected (e.g. device clock wrong): refresh once, retry
       if (!res.ok) {
         const body = await res.text().catch(() => '');
         let msg = body;
@@ -35,10 +36,14 @@ export function createApi(cfg, kv) {
   }
   const getSession = async () => (session === undefined ? (session = (await kv.kvGet('session')) || null) : session);
 
-  async function token() {
+  let refreshing = null; // one refresh at a time: the refresh token rotates
+  async function token(force = false) {
     const s = await getSession();
     if (!s) throw new SignedOutError(401, 'Not signed in');
-    if (s.expires_at - 60 > Date.now() / 1000) return s.access_token;
+    if (!force && s.expires_at - 60 > Date.now() / 1000) return s.access_token;
+    return (refreshing ??= refresh(s).finally(() => { refreshing = null; }));
+  }
+  async function refresh(s) {
     try {
       const r = await call('/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) }, false);
       const j = await r.json();
@@ -66,6 +71,17 @@ export function createApi(cfg, kv) {
     async userId() { return (await getSession())?.user_id ?? null; },
     async email() { return (await getSession())?.email ?? ''; },
     token,
+    /** id, seq and rev of rows after a sequence number (small: used to find what this device is missing). */
+    async pullIndex(seq, limit = 1000) {
+      const r = await call(`/rest/v1/${TABLE}?select=id,seq,rev&seq=gt.${seq}&order=seq.asc&limit=${limit}`);
+      return r.json();
+    },
+    async fetchByIds(ids) {
+      if (!ids.length) return [];
+      const list = ids.map((i) => `"${String(i).replace(/"/g, '')}"`).join(',');
+      const r = await call(`/rest/v1/${TABLE}?select=id,seq,rev,data&id=in.(${encodeURIComponent(list)})`);
+      return r.json();
+    },
     async pullSince(seq, limit = 500) {
       const r = await call(`/rest/v1/${TABLE}?select=id,seq,rev,data&seq=gt.${seq}&order=seq.asc&limit=${limit}`);
       return r.json();

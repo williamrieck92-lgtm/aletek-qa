@@ -42,6 +42,9 @@ export function normaliseMode(raw, area) {
 const text = (v) => (v === false || v === true || v === null || v === undefined ? '' : String(v).trim());
 const person = (v) => { const t = text(v); return !t || /^no initials$/i.test(t) ? NO_INITIALS : t; };
 const isSerial = (v) => typeof v === 'number' && v > 40000 && v < 80000;
+/** Ids come from the row's content (plus how many times that content has appeared in the sheet), not its position,
+ *  so inserted rows don't shift ids, next year's "Wk 1" tab doesn't collide, and a copied sheet adds nothing. */
+const counter = () => { const seen = new Map(); return (...key) => { const k = key.join('|'); const n = (seen.get(k) || 0) + 1; seen.set(k, n); return stableId(...key, String(n)); }; };
 
 export function parseWorkbook(sheets, { inspector = 'Imported' } = {}) {
   const kind = detectWorkbook(sheets);
@@ -49,6 +52,11 @@ export function parseWorkbook(sheets, { inspector = 'Imported' } = {}) {
   const out = { kind, records: [], warnings: [], newModes: [], people: [], counts: { inspections: 0, failures: 0, tallies: 0 } };
   if (kind === 'elp-register') parseElPaso(sheets, out, inspector);
   else parseBundaberg(sheets, out, inspector, kind === 'bdb-blankets' ? 'blankets' : 'fab');
+  // The same row in two sheets (a copied tab) has the same id: keep the first.
+  const ids = new Set();
+  let dupes = 0;
+  out.records = out.records.filter((r) => (ids.has(r.id) ? (dupes++, false) : ids.add(r.id)));
+  if (dupes) out.warnings.push(`${dupes} rows appear twice in the file (a copied sheet?) and were counted once.`);
   const insp = out.records.filter((r) => r.kind === 'inspection');
   out.counts = { inspections: insp.length, failures: insp.reduce((n, r) => n + r.failures.length, 0), tallies: out.records.length - insp.length };
   const known = new Set(DEFAULT_MODES[out.area].map((m) => m.name));
@@ -78,6 +86,7 @@ function parseBundaberg(sheets, out, inspector, area) {
 
   for (const [name, rows] of Object.entries(sheets)) {
     if (!checkRe.test(name)) continue;
+    const idOf = counter();
     rows.forEach((r, i) => {
       if (i === 0 || !isSerial(r[C.date]) || !text(r[C.stk])) return;
       const ftp = text(r[C.ftp]).toLowerCase();
@@ -86,7 +95,7 @@ function parseBundaberg(sheets, out, inspector, area) {
         date: excelSerialToISO(r[C.date]), shift: C.shift != null ? text(r[C.shift]) : '', stk: text(r[C.stk]),
         spf: C.spf != null ? text(r[C.spf]) : '', part: text(r[C.part]), operator: C.person != null ? person(r[C.person]) : '',
       });
-      insp.id = stableId(site, area, name, String(i));
+      insp.id = idOf(site, area, 'chk', insp.date, insp.stk, insp.part);
       checks.forEach((c, k) => {
         const ticked = r[C.first + k] === true;
         const v = ticked ? 'pass' : c.optional || !failRow ? 'na' : 'fail';
@@ -104,12 +113,13 @@ function parseBundaberg(sheets, out, inspector, area) {
 
   for (const [name, rows] of Object.entries(sheets)) {
     if (!regRe.test(name)) continue;
+    const idOf = counter(), inspIdOf = counter();
     rows.forEach((r, i) => {
       if (i === 0 || !isSerial(r[R.date]) || !text(r[R.part])) return;
       const date = excelSerialToISO(r[R.date]);
       dates.push(r[R.date]);
       const mode = R.mode != null ? normaliseMode(r[R.mode], area) : '';
-      const f = failureFor(stableId(site, area, name, 'reg', String(i)), mode, R.minor != null ? r[R.minor] : '', r[R.person], r[R.issue]);
+      const f = failureFor(idOf(site, area, 'reg', date, text(r[R.stk]), text(r[R.part]), mode, text(r[R.issue])), mode, R.minor != null ? r[R.minor] : '', r[R.person], r[R.issue]);
       const cands = byKey.get(`${date}|${text(r[R.stk])}|${text(r[R.part])}`) || [];
       const insp = cands.find((x) => x.result === 'fail' && x.failures.some((y) => !y.fromRegister)) || cands.find((x) => x.result === 'fail');
       if (insp) {
@@ -121,7 +131,7 @@ function parseBundaberg(sheets, out, inspector, area) {
       const n = base(site, area, inspector, {
         date, shift: R.shift != null ? text(r[R.shift]) : '', stk: text(r[R.stk]), spf: R.spf != null ? text(r[R.spf]) : '', part: text(r[R.part]), operator: person(r[R.person]),
       });
-      n.id = stableId(site, area, name, 'regi', String(i));
+      n.id = inspIdOf(site, area, 'regi', date, text(r[R.stk]), text(r[R.part]));
       n.result = 'fail';
       n.failures = [{ ...f, fromRegister: true }];
       out.records.push(n);
@@ -147,12 +157,13 @@ function parseElPaso(sheets, out, inspector) {
     const firstDate = rows.slice(1).find((r) => isSerial(r[0]))?.[0];
     if (firstDate && seenDates.has(excelSerialToISO(firstDate))) { out.warnings.push(`Sheet "${name}" skipped: its dates are already in another sheet (looks like a copy).`); continue; }
     const sheetDates = new Set();
+    const idOf = counter();
     let lastDate = null, lastTally = null, failSinceTally = false;
     rows.forEach((r, i) => {
       if (i === 0) return;
       if (isSerial(r[0]) && (text(r[1]) || text(r[2]))) {
         lastDate = excelSerialToISO(r[0]); failSinceTally = true; sheetDates.add(lastDate);
-        return void out.records.push(elpFailure(name, i, lastDate, r, inspector));
+        return void out.records.push(elpFailure(idOf, lastDate, r, inspector));
       }
       if (r[0] === '' && typeof r[1] === 'number' && r[1] <= 1) {
         const nums = r.slice(2).filter((v) => typeof v === 'number');
@@ -163,18 +174,15 @@ function parseElPaso(sheets, out, inspector) {
         out.records.push({ id: stableId(site, 'tally', date), kind: 'tally', site, area, date, checked: nums[1], failed: nums[0], imported: true, rev: 1, deleted: false });
         return;
       }
-      if (r[0] === '' && text(r[2]) && lastDate) out.records.push(elpFailure(name, i, lastDate, r, inspector));
+      if (r[0] === '' && text(r[2]) && lastDate) out.records.push(elpFailure(idOf, lastDate, r, inspector));
     });
     for (const d of sheetDates) seenDates.add(d);
   }
-  // A tally date can only appear once (copied sheets); keep the first.
-  const ids = new Set();
-  out.records = out.records.filter((r) => (ids.has(r.id) ? (out.warnings.push(`Duplicate day total for ${r.date} ignored.`), false) : ids.add(r.id)));
 }
 
-function elpFailure(sheet, i, date, r, inspector) {
+function elpFailure(idOf, date, r, inspector) {
   const insp = base('ELP', 'blankets', inspector, { date, part: text(r[1]), operator: person(r[3]) });
-  insp.id = stableId('ELP', 'blankets', sheet, String(i));
+  insp.id = idOf('ELP', 'blankets', date, text(r[1]), text(r[2]), text(r[3]), text(r[4]));
   insp.result = 'fail';
   insp.countedInTally = true;
   insp.failures = [failureFor(stableId(insp.id, 'f'), normaliseMode(r[4], 'blankets'), '', r[3], r[2])];

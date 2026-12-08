@@ -7,7 +7,11 @@ const toRow = (r) => {
   return { id: r.id, kind: r.kind, site: r.site || '', area: r.area || '', date: r.date || null, data, rev: r.rev || 0, deleted: !!r.deleted };
 };
 
-export function createSync({ repo, api, pageSize = 500, batch = 100 }) {
+// Sequence numbers are taken when a row is written but become visible when its transaction commits, so a row can
+// appear later with a lower number than one already seen. Each pull re-checks this many numbers below the last seen.
+const OVERLAP = 300;
+
+export function createSync({ repo, api, pageSize = 1000, batch = 25 }) {
   const events = new EventTarget();
   let state = { state: 'idle', waiting: 0, lastSync: null, message: '' };
   let running = null, timer = null, interval = null;
@@ -24,13 +28,19 @@ export function createSync({ repo, api, pageSize = 500, batch = 100 }) {
     try {
       // pull
       let seq = (await repo.kvGet('lastSeq')) || 0;
+      let from = Math.max(0, seq - OVERLAP);
       for (;;) {
-        const rows = await api.pullSince(seq, pageSize);
-        if (!rows.length) break;
-        out.pulled += await repo.applyRemote(rows);
-        seq = rows[rows.length - 1].seq;
-        await repo.kvSet('lastSeq', seq);
-        if (rows.length < pageSize) break;
+        const index = await api.pullIndex(from, pageSize);
+        if (!index.length) break;
+        const need = [];
+        for (const row of index) {
+          const l = await repo.get(row.id);
+          if (!l || row.rev > (l._dirty ? l._baseRev ?? 0 : l.rev ?? 0)) need.push(row.id);
+        }
+        for (let i = 0; i < need.length; i += 100) out.pulled += await repo.applyRemote(await api.fetchByIds(need.slice(i, i + 100)));
+        from = index[index.length - 1].seq;
+        if (from > seq) { seq = from; await repo.kvSet('lastSeq', seq); }
+        if (index.length < pageSize) break;
       }
       // push
       const ids = await repo.outbox();

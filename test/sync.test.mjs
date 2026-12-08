@@ -144,3 +144,90 @@ test('a local edit made while a push is in flight stays queued', async () => {
   await a.repo.markPushed([snapshot]);
   assert.deepEqual(await a.repo.outbox(), ob);
 });
+
+// ---- final review fixes ----
+const findLocal = async (d, part) => (await d.repo.all()).find((x) => x.part === part);
+
+test('a row that commits late with a lower sequence number is still pulled', async () => {
+  const a = await device(), b = await device();
+  await a.repo.save(insp('early-seq'));
+  await a.sync.syncNow();
+  await b.sync.syncNow();
+  const top = Math.max(...[...srv.rows.values()].map((r) => r.seq));
+  const late = insp('late-commit');
+  // another device's transaction took seq (top - 1) but only became visible now
+  srv.rows.set(late.id, { id: late.id, kind: 'inspection', site: 'BDB', area: 'blankets', date: late.date, data: late, rev: late.rev, deleted: false, seq: top - 1 });
+  await b.sync.syncNow();
+  assert.ok(await findLocal(b, 'late-commit'), 'late row was skipped');
+});
+
+test('saving a copy that is older than the stored record keeps both versions', async () => {
+  const a = await device();
+  const rec = insp('stale');
+  await a.repo.save(rec);
+  await a.sync.syncNow();
+  const draft = await a.repo.get(rec.id); // screen opened at rev 1
+  // meanwhile another device's edit (rev 2) arrives
+  await a.repo.applyRemote([{ data: { ...draft, rev: 2, notes: 'other device', updatedAt: '2026-12-08T01:00:00.000Z' } }]);
+  const mine = finalise({ ...draft, notes: 'mine' }, user); // rev 2 from a stale base
+  mine.updatedAt = '2026-12-08T02:00:00.000Z';
+  await a.repo.save(mine);
+  const got = await a.repo.get(rec.id);
+  assert.equal(got.notes, 'mine');
+  assert.ok(got.rev > 2);
+  assert.ok(got.history.some((x) => x.what.startsWith('Edited on two devices') && x.other.notes === 'other device'));
+});
+
+test('the server keeps both versions when two devices push the same rev', async () => {
+  const a = await device(), b = await device();
+  const rec = insp('server-guard');
+  await a.repo.save(rec);
+  await a.sync.syncNow();
+  await b.sync.syncNow();
+  const ea = finalise({ ...(await a.repo.get(rec.id)), notes: 'A' }, user); ea.updatedAt = '2026-12-08T05:00:00.000Z';
+  const eb = finalise({ ...(await b.repo.get(rec.id)), notes: 'B' }, user); eb.updatedAt = '2026-12-08T04:00:00.000Z';
+  // both pulled already; push without pulling in between (a race inside one cycle)
+  await a.api.upsert([{ id: rec.id, kind: 'inspection', site: 'BDB', area: 'blankets', date: ea.date, data: ea, rev: ea.rev, deleted: false }]);
+  await b.api.upsert([{ id: rec.id, kind: 'inspection', site: 'BDB', area: 'blankets', date: eb.date, data: eb, rev: eb.rev, deleted: false }]);
+  const row = srv.rows.get(rec.id);
+  assert.equal(row.data.notes, 'A');
+  assert.ok(row.rev > ea.rev);
+  assert.ok(row.data.history.some((x) => x.other?.notes === 'B'));
+});
+
+test("a device's own echo after an in-flight edit is not a conflict", async () => {
+  const a = await device();
+  const rec = insp('echo');
+  await a.repo.save(rec);
+  const sent = await a.repo.get(rec.id);
+  await a.api.upsert([{ id: sent.id, kind: 'inspection', site: 'BDB', area: 'blankets', date: sent.date, data: (({ _dirty, _baseRev, ...d }) => d)(sent), rev: sent.rev, deleted: false }]);
+  await a.repo.save(finalise({ ...(await a.repo.get(rec.id)), notes: 'edited during push' }, user));
+  await a.repo.markPushed([sent]);
+  await a.sync.syncNow(); // pulls its own echo, then pushes the edit
+  const got = await a.repo.get(rec.id);
+  assert.equal(got.notes, 'edited during push');
+  assert.ok(!got.history.some((x) => x.what.startsWith('Edited on two devices')), 'false conflict recorded');
+});
+
+test('identical records imported on two devices merge without conflict entries', async () => {
+  const a = await device(), b = await device();
+  const rec = { ...insp('same-import'), id: 'aaaaaaaa-0000-5000-8000-000000000001', imported: true, createdAt: '', updatedAt: '', history: [] };
+  await a.repo.save(rec);
+  await b.repo.save(structuredClone(rec));
+  await a.sync.syncNow();
+  await b.sync.syncNow();
+  const got = await b.repo.get(rec.id);
+  assert.equal(got.history.length, 0);
+  assert.equal((await b.repo.outbox()).length, 0);
+});
+
+test('a rejected access token is refreshed once and the call retried', async () => {
+  const a = await device();
+  await a.repo.save(insp('retry-401'));
+  const s = await a.repo.kvGet('session');
+  await a.repo.kvSet('session', { ...s, access_token: 'tok-bogus-user' });
+  const sync = createSync({ repo: a.repo, api: createApi({ url, anonKey: 'anon' }, a.repo) });
+  await sync.syncNow();
+  assert.equal(sync.status().state, 'idle');
+  assert.equal((await a.repo.outbox()).length, 0);
+});
