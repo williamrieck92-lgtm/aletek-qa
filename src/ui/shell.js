@@ -47,7 +47,7 @@ export function mountShell(root, ctx) {
   window.addEventListener('prefs-changed', () => { paintHeader(); route(); });
   // keep read-only screens current as other devices' inspections arrive (never redraw a half-filled inspection)
   let t;
-  window.addEventListener('records-changed', () => { if (current === 'register' || current === 'reports' || current === 'jobs') { clearTimeout(t); t = setTimeout(route, 400); } });
+  window.addEventListener('records-changed', () => { if (current === 'register' || current === 'reports' || current === 'jobs' || (current === 'job' && !document.querySelector('.veil') && !main.contains(document.activeElement))) { clearTimeout(t); t = setTimeout(route, 400); } });
   window.addEventListener('resize', () => document.documentElement.style.setProperty('--toph', header.offsetHeight + 'px'));
   paintHeader();
   route();
