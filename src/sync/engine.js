@@ -43,15 +43,19 @@ export function createSync({ repo, api, pageSize = 1000, batch = 25 }) {
         if (index.length < pageSize) break;
       }
       // push
-      const ids = await repo.outbox();
-      for (let i = 0; i < ids.length; i += batch) {
-        const recs = (await Promise.all(ids.slice(i, i + batch).map((id) => repo.get(id)))).filter(Boolean);
-        await api.upsert(recs.map(toRow));
-        await repo.markPushed(recs);
-        out.pushed += recs.length;
-      }
+      const push = async () => {
+        const ids = await repo.outbox();
+        for (let i = 0; i < ids.length; i += batch) {
+          const recs = (await Promise.all(ids.slice(i, i + batch).map((id) => repo.get(id)))).filter(Boolean);
+          await api.upsert(recs.map(toRow));
+          await repo.markPushed(recs);
+          out.pushed += recs.length;
+        }
+      };
+      await push();
       // photos
       const uploaded = new Set((await repo.kvGet('uploaded_photos')) || []);
+      let marked = false;
       for (const rec of await repo.all()) {
         for (const p of rec.photos || []) {
           if (uploaded.has(p.key)) continue;
@@ -61,7 +65,14 @@ export function createSync({ repo, api, pageSize = 1000, batch = 25 }) {
           uploaded.add(p.key); out.photos++;
           await repo.kvSet('uploaded_photos', [...uploaded]);
         }
+        // job lines record the upload on the record itself, so every device can tell the photo is safe in the cloud
+        if (rec.kind === 'jobline' && (rec.photos || []).some((p) => !p.uploadedAt && uploaded.has(p.key))) {
+          const t = new Date().toISOString();
+          await repo.save({ ...rec, photos: rec.photos.map((p) => (!p.uploadedAt && uploaded.has(p.key) ? { ...p, uploadedAt: t } : p)), rev: (rec.rev || 0) + 1, updatedAt: t });
+          marked = true;
+        }
       }
+      if (marked) await push();
       emit({ state: 'idle', waiting: (await repo.outbox()).length, lastSync: new Date().toISOString(), message: '' });
     } catch (e) {
       const waiting = (await repo.outbox()).length;
