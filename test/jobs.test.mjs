@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FRM136_V1 } from '../src/lib/frm136.js';
-import { jobId, lineId, signId, ncrId, filterId, newJob, jobParts, lineCanPass, jobStatus, canVerify, stage7Auto, eolFor } from '../src/lib/jobs.js';
+import { jobId, lineId, signId, ncrId, filterId, newJob, jobParts, lineCanPass, jobStatus, canVerify, stage7Auto, eolFor, jobFailures, jobSummaryRows } from '../src/lib/jobs.js';
 
 const T = (m) => `2026-12-09T0${m}:00:00.000Z`; // times in order: T(1) < T(2) …
 const job0 = () => newJob({ site: 'BDB', area: 'fab', wo: 'WO123', part: 'P-1', stk: '125330', drawing: 'D-9', drawingRev: 'B', qty: 2, openedBy: 'Op One', date: '2026-12-09', template: FRM136_V1 });
@@ -166,4 +166,18 @@ test('a failed final inspection closed as use-as-is lets the job be released', (
   assert.equal(jobStatus(jobParts([...recs, ncr], job.id)).state, 'ready-final');
   const rework = { ...ncr, disposition: 'rework' };
   assert.equal(jobStatus(jobParts([...recs, rework], job.id)).state, 'in-progress', 'rework needs a passing re-inspection');
+});
+
+test('jobFailures counts failed lines by stage and line within the date filter', () => {
+  const job = job0();
+  const old = { ...newJob({ site: 'BDB', area: 'fab', wo: 'OLD', openedBy: 'x', date: '2026-10-01', template: FRM136_V1 }) };
+  const fixed = line(job, '3.5', 'pass', { date: '2026-12-09', history: [{ what: '3.5 Fail' }, { what: '3.5 Pass (was Fail)' }] });
+  const recs = [job, old, line(job, '1.3', 'fail', { date: '2026-12-09' }), fixed, line(job, '3.6', 'fail', { date: '2026-12-09' }),
+    line(old, '1.3', 'fail', { date: '2026-10-01' }), line(job, '1.1', 'pass', { date: '2026-12-09' })];
+  const r = jobFailures(recs, { site: 'BDB', area: 'fab', from: '2026-12-01', to: '2026-12-31' });
+  assert.deepEqual(r.byStage.map((x) => [x.stage, x.count]), [[3, 2], [1, 1]]);
+  assert.equal(r.byLine[0].count, 1);
+  assert.equal(r.total, 3);
+  assert.equal(r.onHold, 1, 'the open 1.3 / 3.6 fails hold one job');
+  assert.equal(r.jobs, 1);
 });

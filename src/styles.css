@@ -125,3 +125,5 @@ svg text{font-family:var(--f)}
 .hold{border-top:2px dashed var(--line);margin-top:10px;padding-top:10px;display:flex;flex-direction:column;gap:6px}
 .sig{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .holdbar{border:2px solid var(--fail);background:var(--failbg);color:#5a0008}
+.printview .pstage h2{border-top:1px solid var(--line);padding-top:8px}
+.printview .psig td:first-child{width:38%}

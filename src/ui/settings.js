@@ -4,6 +4,7 @@ import { SITES, AREAS, AREAS_BY_SITE, NO_INITIALS } from '../lib/defaults.js';
 import { pickInspector } from './signin.js';
 import { importCard } from './importer.js';
 import { exportBackup } from '../export/backup.js';
+import { rolesCard, templateCard } from './settings-jobs.js';
 
 export async function renderSettings(main, ctx) {
   const { site, area } = ctx.prefs;
@@ -76,6 +77,8 @@ export async function renderSettings(main, ctx) {
     h('div', { class: 'card' }, h('h2', {}, `Checks – ${siteN} · ${areaN}`), h('p', { class: 'mut small' }, 'Changes apply to new inspections on every device. Old inspections keep the names they were saved with.'), checks, h('div', { class: 'btns' }, addCheck)),
     h('div', { class: 'card' }, h('h2', {}, `Failure modes – ${siteN} · ${areaN}`), modes, h('div', { class: 'btns' }, addMode)),
     h('div', { class: 'card' }, h('h2', {}, `People – ${siteN} · ${areaN}`), peopleBox, h('div', { class: 'btns', style: { marginTop: '8px' } }, addPerson)),
+    area === 'fab' ? rolesCard(ctx, s, save) : null,
+    area === 'fab' ? await templateCard(ctx, () => renderSettings(main, ctx)) : null,
     h('div', { class: 'card' }, h('h2', {}, `Shifts – ${siteN}`), shifts),
     h('div', { class: 'card' }, h('h2', {}, 'Photos'), photoReq),
     importCard(ctx),

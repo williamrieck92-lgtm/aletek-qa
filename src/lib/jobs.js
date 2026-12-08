@@ -157,3 +157,47 @@ export function eolFor(records, id) {
   for (const r of records) if (r.kind === 'inspection' && r.jobId === id && !r.deleted && (!best || String(r.createdAt) > String(best.createdAt))) best = r;
   return best;
 }
+
+/** Jobs of a site+area opened within the date filter, with their records and status. */
+export function jobsIn(records, f = {}) {
+  const byJob = new Map();
+  for (const r of records) {
+    if (r.kind !== 'job' || r.deleted) continue;
+    if (f.site && r.site !== f.site) continue;
+    if (f.area && r.area !== f.area) continue;
+    if (f.from && r.date < f.from) continue;
+    if (f.to && r.date > f.to) continue;
+    byJob.set(r.id, [r]);
+  }
+  for (const r of records) if (r.jobId && byJob.has(r.jobId)) byJob.get(r.jobId).push(r);
+  return [...byJob.entries()].map(([id, recs]) => { const parts = jobParts(recs, id); return { id, recs, parts, status: jobStatus(parts) }; });
+}
+
+const everFailed = (l) => l.result === 'fail' || (l.history || []).some((x) => / Fail( |$)/.test(x.what || ''));
+
+/** In-process failures (lines that failed at any point) by stage and by line, for jobs in the filter. */
+export function jobFailures(records, f = {}) {
+  const jobs = jobsIn(records, f);
+  const stage = new Map(), line = new Map();
+  let total = 0;
+  for (const { parts } of jobs) {
+    const tpl = parts.job.template;
+    for (const l of parts.lines.values()) {
+      if (!everFailed(l)) continue;
+      total++;
+      const st = tpl.stages.find((s) => s.n === l.stage);
+      const k = stage.get(l.stage) || { stage: l.stage, title: st?.title || `Stage ${l.stage}`, count: 0 };
+      k.count++; stage.set(l.stage, k);
+      const d = st?.lines.find((x) => x.key === l.key);
+      const lk = line.get(l.key) || { key: l.key, text: d?.text || l.key, count: 0 };
+      lk.count++; line.set(l.key, lk);
+    }
+  }
+  const sort = (a, b) => b.count - a.count || String(a.key ?? a.stage).localeCompare(String(b.key ?? b.stage), undefined, { numeric: true });
+  return { total, jobs: jobs.length, onHold: jobs.filter((j) => j.status.state === 'on-hold').length, byStage: [...stage.values()].sort(sort), byLine: [...line.values()].sort(sort) };
+}
+
+/** Rows for the Excel "Jobs" sheet. */
+export function jobSummaryRows(records, f = {}) {
+  return jobsIn(records, f).map(({ parts, status }) => ({ job: parts.job, status }));
+}

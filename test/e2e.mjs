@@ -135,7 +135,7 @@ await step('a Settings change made on a page opened before another device change
 
 async function toFab(page) {
   await page.goto(APP + '#jobs');
-  if (await page.getByRole('button', { name: 'Fabrication' }).getAttribute('aria-pressed') !== 'true') await page.getByRole('button', { name: 'Fabrication' }).click();
+  if (await page.getByRole('button', { name: 'Fabrication', exact: true }).getAttribute('aria-pressed') !== 'true') await page.getByRole('button', { name: 'Fabrication', exact: true }).click();
   await page.locator('nav.tabs a', { hasText: 'Jobs' }).click();
 }
 
@@ -293,6 +293,36 @@ await step('stage 7 runs the end-of-line check and final release needs QC and a 
   await p.goto(APP + '#jobs');
   await p.getByLabel('Status').selectOption('released');
   assert(/E2E-WO3/.test(await p.locator('tbody').textContent()), 'released job in the list');
+});
+
+await step('a template change applies to new jobs only', async () => {
+  const p = A.page;
+  await p.goto(APP + '#settings');
+  await p.locator('summary', { hasText: 'Stage 1 – Processing' }).click();
+  await p.getByRole('button', { name: 'Turn off line 1.4' }).click();
+  await p.locator('.toast', { hasText: 'Saved' }).waitFor();
+  await newJob(p, 'E2E-WO4');
+  await p.locator('[data-line="1.1"]').waitFor();
+  assert(!(await p.locator('[data-line="1.4"]').count()), 'new job should not have 1.4');
+  await p.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:E2E-WO2'));
+  await p.locator('[data-stage="1"]').waitFor();
+  assert(/1.4/.test(await p.locator('[data-stage="1"]').textContent()), 'open job keeps 1.4');
+});
+
+await step('printing a released job shows every stage and both final signatures', async () => {
+  const p = A.page;
+  await p.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:E2E-WO3'));
+  await p.locator('[data-test=print-job]').click();
+  const text = await p.locator('.printview').textContent();
+  for (const want of ['FRM-136', 'Stage 1', 'Stage 6', 'Final inspection by (QC)', 'QC Two', 'Sup Four', 'WO E2E-WO3', 'Released for dispatch']) assert(text.includes(want), 'print is missing ' + want);
+  await p.locator('.printview').getByRole('button', { name: 'Close' }).click();
+});
+
+await step('Reports show in-process failures for Fabrication', async () => {
+  const p = A.page;
+  await p.goto(APP + '#reports');
+  await p.locator('[data-test=jobfail-stage]').waitFor();
+  assert(/Preparation/.test(await p.locator('[data-test=jobfail-stage]').textContent()), 'stage 3 failure (3.5 on E2E-WO2) should show');
 });
 
 await step('no sideways scrolling on any tab at iPad landscape and portrait', async () => {

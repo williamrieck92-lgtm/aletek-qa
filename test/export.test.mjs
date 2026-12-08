@@ -21,3 +21,17 @@ test('Excel export: one Failures row per failure, one Inspections row per inspec
   assert.equal(b[head.indexOf('Joins')], 'N/A');
   assert.deepEqual(d.failures.rows.map((r) => r[9]).sort(), ['Folds', 'Insulation', 'Threads']);
 });
+
+test('workbookData adds Jobs and Job lines sheets when jobs are given', async () => {
+  const { FRM136_V1 } = await import('../src/lib/frm136.js');
+  const { newJob, lineId } = await import('../src/lib/jobs.js');
+  const job = newJob({ site: 'BDB', area: 'fab', wo: 'W7', part: 'P', stk: '9', openedBy: 'Op', date: '2026-12-09', template: FRM136_V1 });
+  const ln = { id: lineId(job.id, '3.5'), kind: 'jobline', jobId: job.id, key: '3.5', stage: 3, result: 'fail', values: { dia: '404' }, photos: [], by: 'Op', at: '2026-12-09T01:00:00Z', date: '2026-12-09', deleted: false };
+  const d = workbookData([], summarise([]), [job, ln]);
+  assert.equal(d.jobs.rows.length, 1);
+  assert.equal(d.jobs.rows[0][0], 'W7');
+  assert.equal(d.jobLines.rows.length, 1);
+  assert.ok(d.jobLines.rows[0].includes('Fail'));
+  assert.ok(d.jobLines.rows[0].some((c) => String(c).includes('404')));
+  assert.equal(workbookData([], summarise([])).jobs, undefined);
+});

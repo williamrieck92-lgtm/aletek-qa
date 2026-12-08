@@ -7,6 +7,7 @@ import { hasRole } from '../lib/pins.js';
 import { STATE_LABEL, stageLabel } from './jobs.js';
 import { photoButtons, thumbStrip, openPhoto } from './photos.js';
 import { signSheet } from './sign.js';
+import { openJobPrint } from '../export/job-print.js';
 
 const RES_LABEL = { pass: 'Pass', fail: 'Fail', na: 'Not applicable' };
 const DISPOSITIONS = [['', '— choose —'], ['rework', 'Rework'], ['use-as-is', 'Use as is'], ['scrap', 'Scrap']];
@@ -231,7 +232,8 @@ export async function renderJob(main, ctx, id) {
     h('div', { class: 'card', 'data-test': 'job-head' },
       h('div', { class: 'btns' }, h('h2', { style: { margin: 0 } }, `WO ${job.wo}`),
         h('span', { class: `res ${status.state === 'on-hold' ? 'fail' : status.state === 'released' ? 'pass' : 're'}` }, STATE_LABEL[status.state]),
-        h('a', { class: 'right', href: '#jobs' }, '← All jobs')),
+        h('button', { class: 'btn right', 'data-test': 'print-job', onclick: () => openJobPrint(ctx, parts) }, '🖨 Print record'),
+        h('a', { href: '#jobs' }, '← All jobs')),
       h('p', { class: 'mut', style: { margin: '6px 0 0' } }, [job.part && `Part ${job.part}`, job.stk && `STK ${job.stk}`, job.drawing && `Drawing ${job.drawing}${job.drawingRev ? ` rev ${job.drawingRev}` : ''}`, `Qty ${job.qty}`, `Opened ${fmtDate(job.date)}${job.openedBy ? ` by ${job.openedBy}` : ''}`].filter(Boolean).join(' · ')),
       h('p', { style: { margin: '6px 0 0', fontWeight: 600 } }, status.state === 'released' ? 'Released for dispatch' : stageLabel(job, status.stage))),
     holdBanner,
