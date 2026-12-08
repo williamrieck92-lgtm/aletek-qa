@@ -106,3 +106,6 @@ svg text{font-family:var(--f)}
 .printview h2{margin-top:18px}
 .printview svg{max-width:760px}
 @media print{body.printing>*:not(.printview){display:none!important}.printview{position:static;overflow:visible;padding:0}.pbreak{break-before:page}tr,img,svg{break-inside:avoid}@page{margin:12mm}}
+.lastsaved:empty{display:none}
+.lastsaved{background:#e8f5ec;border:1px solid #9fd3b0;color:#14532d;border-radius:8px;padding:10px 12px;margin-bottom:12px}
+.lastsaved a{color:#14532d;font-weight:600;margin-left:4px}

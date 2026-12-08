@@ -43,6 +43,8 @@ export async function renderInspect(main, ctx) {
   const fails = h('div');
   const partPhotos = h('div');
   const counter = h('div', { class: 'counter' });
+  // stays on screen after 'Save & next part' clears the form, so it's clear the part was recorded
+  const lastSaved = h('div', { class: 'lastsaved', 'data-test': 'last-saved', role: 'status' });
   const banner = h('div');
 
   function paintGrid() {
@@ -124,6 +126,7 @@ export async function renderInspect(main, ctx) {
     await ctx.repo.save(rec);
     const fl = rec.failures.length;
     toast(`Saved – part ${rec.part} ${rec.result === 'fail' ? `FAIL (${fl})` : 'PASS'}`);
+    clear(lastSaved, '✓ Saved part ', h('b', {}, rec.part), ` (STK ${rec.stk}) – ${rec.result === 'fail' ? `FAIL (${fl})` : 'PASS'} at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. `, h('a', { href: '#register' }, 'See it in the register'));
     if (editing) { location.hash = '#register'; return; }
     draft = fresh();
     fill();
@@ -153,6 +156,7 @@ export async function renderInspect(main, ctx) {
 
   clear(main,
     banner,
+    lastSaved,
     h('div', { class: 'card' },
       h('div', { class: 'btns', style: { marginBottom: '10px' } }, counter, editing ? null : h('button', { class: 'btn right', onclick: recheck }, '↻ Re-check a failed part')),
       h('div', { class: 'row' }, field('Date', date), field('Shift', shift), field('STK number', stk), area === 'blankets' ? field('SPF number', spf) : null),

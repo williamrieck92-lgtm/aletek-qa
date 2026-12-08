@@ -80,6 +80,11 @@ const B = await device('Inspector B');
 
 await step('A inspects a failed part with a photo; B sees it and opens the photo', async () => {
   await inspect(A.page, { part: 'E2E-1', fail: 'insulation', photo: true });
+  // the part number clears for the next part, so a line that stays says what was saved
+  const last = await A.page.locator('[data-test=last-saved]').textContent({ timeout: 2000 });
+  assert(/E2E-1/.test(last) && /FAIL/.test(last), 'last saved line says: ' + last);
+  await A.page.waitForTimeout(3000);
+  assert(await A.page.locator('[data-test=last-saved]', { hasText: 'E2E-1' }).isVisible(), 'last saved line went away');
   await syncNow(A.page);
   assert([...cloud.rows.values()].some((r) => r.data.part === 'E2E-1'), 'row not uploaded');
   assert([...cloud.objects.keys()].some((k) => k.startsWith('qa-photos/BDB/')), 'photo not uploaded');
