@@ -72,10 +72,11 @@ export function createApi(cfg, kv) {
     async userId() { return (await getSession())?.user_id ?? null; },
     async email() { return (await getSession())?.email ?? ''; },
     /** Whether this login may change Settings. A session from before this was stored learns it from a token refresh. */
-    async isAdmin() {
+    // recheck: ask the server again (a refresh carries the latest admin flag), e.g. each time Settings opens
+    async isAdmin({ recheck = false } = {}) {
       const s = await getSession();
       if (!s) return false;
-      if (s.admin === undefined) { try { await token(true); } catch { return false; } }
+      if (s.admin === undefined || recheck) { try { await token(true); } catch { return s.admin === true; } }
       return session?.admin === true;
     },
     token,

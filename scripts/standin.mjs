@@ -64,7 +64,8 @@ export function standin(port = 54321, users = { 'me@example.com': 'secret-pass' 
     }
     send(res, 404, { message: 'not found' });
   });
-  return new Promise((ok) => server.listen(port, () => ok({ server, port: server.address().port, rows, objects, log })));
+  const setAdmin = (email, on) => (on ? adminIds.add(ids[email]) : adminIds.delete(ids[email]));
+  return new Promise((ok) => server.listen(port, () => ok({ server, port: server.address().port, rows, objects, log, setAdmin })));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {

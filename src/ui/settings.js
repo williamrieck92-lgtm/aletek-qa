@@ -74,7 +74,7 @@ export async function renderSettings(main, ctx) {
       uid ? h('p', {}, h('b', {}, 'This login opens on: '), profile ? `${SITES.find((x) => x.code === profile.site)?.name} · ${AREAS.find((x) => x.code === profile.area)?.name}` : 'whatever was last used', ' ',
         h('button', { class: 'btn', onclick: async () => { await ctx.repo.save({ ...(profile || {}), id: `profile:${uid}`, kind: 'profile', site, area, date: '', rev: (profile?.rev || 0) + 1, updatedAt: new Date().toISOString(), history: [] }); toast(`This login now opens on ${siteN} · ${areaN}`); renderSettings(main, ctx); } }, `Make it ${siteN} · ${areaN}`)) : null);
   // the lists, roles, job checks, import and backup are for admin logins (set in Supabase); everyone keeps This device
-  if (!(await ctx.api.isAdmin())) {
+  if (!(await ctx.api.isAdmin({ recheck: true }))) {
     return clear(main, deviceCard, h('div', { class: 'card' }, h('h2', {}, 'Settings'),
       h('p', { class: 'mut' }, 'Checks, people, roles, job checks, import and backup can only be changed from an admin login. Ask an admin to sign in on this iPad, or to make the change from theirs.')));
   }

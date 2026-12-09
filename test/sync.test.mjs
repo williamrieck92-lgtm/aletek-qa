@@ -286,3 +286,13 @@ test('admin: only admin logins change Settings and job checks; others are told a
   await admin.sync.syncNow();
   assert.equal(srv.rows.get('settings:BDB:zz').data.note, 'admin');
 });
+
+test('admin: a login made admin while signed in is recognised when Settings next checks', async () => {
+  const floor = await device(url, FLOOR);
+  assert.equal(await floor.api.isAdmin(), false);
+  srv.setAdmin(FLOOR, true);
+  try {
+    assert.equal(await floor.api.isAdmin({ recheck: true }), true);
+  } finally { srv.setAdmin(FLOOR, false); }
+  assert.equal(await floor.api.isAdmin({ recheck: true }), false, 'and loses it again');
+});
