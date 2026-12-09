@@ -41,6 +41,28 @@ until it's changed. In **Settings → This device → Make it …** a login can 
 5. After rework, **↻ Re-check a failed part** finds the failed part and records the re-check. Re-checks don't count
    towards first-time pass.
 
+## In-process jobs (Fabrication, FRM-136)
+
+The **Jobs** tab (shown when the area is Fabrication) puts the *Fabrication Quality Check Record*
+(BDB-AUS-ALK-FRM-136) on the app: one job per work order, moving through 7 stages.
+
+- **+ New job**: WO no., part / STK no., drawing no. + rev, quantity. Typing a WO that is already open opens that job.
+- **Lines**: P / F / NA. Lines that ask for a measurement need the value; photo lines need a photo. The name picked on
+  the iPad and the time are recorded with each line.
+- **Hold points (stop points)**: the next stage stays locked until **Completed by** (anyone, name + PIN) and
+  **Verified / released by** (a Verifier who did no work in that stage, name + PIN) are signed.
+- **Fail**: the job goes **On hold**. Record the NCR no. (raised in the NCM app) and its disposition; QC closes it
+  with their PIN. Rework means the line is redone; the earlier Fail stays in its history.
+- **Stage 2** can be signed *Not applicable* when there are no filters or DPF.
+- **Stage 7**: 7.1–7.4 are worked out by the app; 7.5 is the normal end-of-line Fab inspection (it counts in
+  first-time pass); final release needs **QC** and a **Supervisor**.
+- **Print record** lays the job out like the paper form, for the job folder.
+- **PINs**: 4 digits, set by each person at their first signature, stored only as a salted hash. QC can reset one in
+  Settings. Five wrong tries pause the name for a minute on that iPad. It deters casual signing as someone else; it is
+  not strong security.
+- **Settings → Sign-off roles and PINs** marks people as Verifier, QC or Supervisor. **Settings → Job checks** edits
+  the FRM-136 lines; open jobs keep the checks they were opened with.
+
 ## Register and reports
 
 - **Register:** every inspection, newest first, with filters (dates, site, area, shift, person, part / STK, result,
