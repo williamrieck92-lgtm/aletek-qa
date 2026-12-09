@@ -33,7 +33,7 @@ export function openJobPrint(ctx, parts) {
         h('tbody', {}, parts.filters.map((f) => h('tr', {}, h('td', {}, f.n), h('td', {}, f.type), h('td', {}, f.serial), h('td', {}, WORD[f.flow] || ''), h('td', {}, f.by), h('td', {}, when(f.at)))))) : null,
       !na ? h('table', {}, h('thead', {}, h('tr', {}, ['#', 'Check', st.final ? 'Yes / No' : 'Result', 'Name', 'Date', 'Photos'].map((t) => h('th', {}, t)))), h('tbody', {}, lines)) : null,
       st.final ? h('div', {}, h('h3', {}, 'FINAL RELEASE – unit approved for dispatch'), sigTable(sig(st.n, 'final-qc', 'Final inspection by (QC)'), sig(st.n, 'final-sup', 'Released by (production supervisor)')))
-        : na ? null : h('div', {}, h('h3', {}, `HOLD POINT ${st.n} – release to stage ${st.n + 1}`), sigTable(sig(st.n, 'done', 'Completed by (operator)'), sig(st.n, 'verified', 'Verified / released by'))));
+        : na ? null : h('div', {}, h('h3', {}, `HOLD POINT ${st.n} – release to stage ${st.n + 1}`), sigTable(sig(st.n, 'done', 'Completed by (operator)'), parts.signs.get(`${st.n}:verified`) ? sig(st.n, 'verified', 'Verified / released by') : null)));
   };
   const ncrs = [...parts.ncrs.values()];
   const close = () => { view.remove(); document.body.classList.remove('printing'); };

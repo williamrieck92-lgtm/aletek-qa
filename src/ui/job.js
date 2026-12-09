@@ -1,7 +1,7 @@
 // One in-process job (FRM-136): header, the stages with their hold points, NCR holds.
 // Only the current stage can be worked; earlier stages are read-only with their signatures, later ones locked.
 import { h, clear, fmtDate, toast, sheet, field, selectEl, promptBox } from './dom.js';
-import { jobNo, jobParts, jobStatus, lineCanPass, canVerify, stageComplete, unresolved, activeLines, stage7Auto, lineId, signId, ncrId, filterKey, ncrState, newFilter } from '../lib/jobs.js';
+import { jobNo, jobParts, jobStatus, lineCanPass, stageComplete, unresolved, activeLines, stage7Auto, lineId, signId, ncrId, filterKey, ncrState, newFilter } from '../lib/jobs.js';
 import { todayISO } from '../lib/dates.js';
 import { hasRole } from '../lib/pins.js';
 import { STATE_LABEL, stageLabel } from './jobs.js';
@@ -176,7 +176,6 @@ export async function renderJob(main, ctx, id) {
     const editable = current && status.state !== 'released';
     const na = st.naStage && parts.signs.get(`${n}:na`);
     const anyWork = activeLines(st).some((l) => parts.lines.get(l.key)) || (st.filters && parts.filters.length);
-    const heldHere = open.some((k) => (k.startsWith('F') ? n === 2 : Number(k.split('.')[0]) === n));
     const card = h('section', { class: `card stage${current ? ' current' : ''}${locked ? ' locked' : ''}`, 'data-stage': String(n) });
     const head = h('div', { class: 'btns' }, h('h2', { style: { margin: 0 } }, `Stage ${n} – ${st.title}`),
       released ? h('span', { class: 'res pass' }, na ? 'Not applicable' : 'Released') : current ? h('span', { class: 'res re', 'data-test': 'stage-open' }, 'In progress') : null,
@@ -188,14 +187,25 @@ export async function renderJob(main, ctx, id) {
     const canDone = editable && stageComplete(parts, n) && !open.length;
     const hold = na ? null : h('div', { class: 'hold' },
       h('div', { class: 'mut small', style: { fontWeight: 700 } }, `HOLD POINT ${n} – release to stage ${n + 1}`),
-      sigLine(n, 'done', 'Completed by'), sigLine(n, 'verified', 'Verified / released by'),
+      sigLine(n, 'done', 'Completed by'),
       editable ? h('div', { class: 'btns' },
         !done ? h('button', { class: 'btn dark', 'data-test': `sign-done-${n}`, disabled: !canDone, title: canDone ? '' : 'Every line needs a result and the job must not be on hold', onclick: () => sign(n, 'done', { title: `Completed by – hold point ${n}` }) }, 'Completed by') : null,
-        done ? h('button', { class: 'btn pri', 'data-test': `sign-verified-${n}`, disabled: heldHere, onclick: () => sign(n, 'verified', { title: `Verified / released by – hold point ${n}`, role: 'verifier', exclude: (name) => canVerify(parts, n, name) }) }, 'Verified / released by') : null) : null);
+        null) : null);
+    // e.g. "No pressing on this job": one tap sets the group's lines Not applicable
+    const group = st.naGroup && editable ? activeLines(st).filter((l) => st.naGroup.keys.includes(l.key)) : [];
+    const noGroup = group.length && group.some((l) => parts.lines.get(l.key)?.result !== 'na') ? h('div', { class: 'btns', style: { marginBottom: '10px' } },
+      h('button', { class: 'btn', 'data-test': 'no-pressing', onclick: async () => {
+        const held = group.filter((l) => open.includes(l.key));
+        if (held.length) return toast(`${held.map((l) => l.key).join(', ')} on hold: close the NCR first`, 3500);
+        const at = new Date().toISOString();
+        for (const l of group) await saveLine(l, { result: 'na', note: st.naGroup.label, by: me(), at }, `${l.key} Not applicable (${st.naGroup.label})`);
+        redraw();
+      } }, st.naGroup.label), h('span', { class: 'mut small' }, `Sets ${group.map((l) => l.key).join(' and ')} to Not applicable`)) : null;
     return clear(card, head,
       fields.length ? h('div', { class: 'row', style: { marginBottom: '10px' } }, fields) : null,
       st.naStage && editable && !anyWork ? h('div', { class: 'btns', style: { marginBottom: '10px' } }, h('span', { class: 'mut' }, 'No filters or DPF in this build?'), h('button', { class: 'btn', 'data-test': `sign-na-${n}`, onclick: () => sign(n, 'na', { title: `Stage ${n} not applicable – no filters or DPF` }) }, 'Not applicable')) : null,
       na ? sigLine(n, 'na', 'Not applicable – signed by') : null,
+      na ? null : noGroup,
       na ? null : h('div', {}, st.filters ? filterTable(editable) : null, activeLines(st).map((l) => lineRow(l, editable))),
       hold);
   }

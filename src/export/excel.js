@@ -35,7 +35,7 @@ export function workbookData(recs, s, jobRecs) {
   return out;
 }
 
-const STATE = { 'in-progress': 'In progress', 'waiting-verifier': 'Waiting for verifier', 'on-hold': 'On hold', 'ready-final': 'Ready for final release', released: 'Released' };
+const STATE = { 'in-progress': 'In progress', 'on-hold': 'On hold', 'ready-final': 'Ready for final release', released: 'Released' };
 const WORD = { pass: 'Pass', fail: 'Fail', na: 'N/A' };
 
 function jobSheets(jobRecs) {

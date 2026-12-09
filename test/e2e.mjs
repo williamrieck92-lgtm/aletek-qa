@@ -196,25 +196,24 @@ async function setLine(page, key, res, values = {}, wait = true) {
   if (wait) await page.locator(`[data-line="${key}"] [data-res=${res}].on`).waitFor({ timeout: 5000 });
 }
 
-await step('stage 1: lines need their values and photo, then Completed by and Verified release stage 2', async () => {
+await step('stage 1: photo lines need a photo, No pressing sets 1.4 and 1.5 NA, and Completed by releases stage 2', async () => {
   await addPeople(A.page);
   await newJob(A.page, 'E2E-WO2');
   const p = A.page;
   assert(/Locked until hold point 1 is released/.test(await p.locator('[data-stage="2"]').textContent()), 'stage 2 should be locked');
-  await setLine(p, '1.3', 'pass', {}, false);
-  await p.locator('.toast', { hasText: 'Key dimension' }).waitFor();
-  assert(!(await p.locator('[data-line="1.3"] [data-res=pass].on').count()), '1.3 passed without its value');
+  assert(!(await p.locator('[data-line="1.2"] [data-measure], [data-line="1.3"] [data-measure]').count()), 'no heat no. or key dimension boxes');
+  await setLine(p, '1.5', 'pass', {}, false);
+  await p.locator('.toast', { hasText: 'Take a photo first' }).waitFor();
+  assert(!(await p.locator('[data-line="1.5"] [data-res=pass].on').count()), '1.5 passed without its photo');
   await setLine(p, '1.1', 'pass');
-  await setLine(p, '1.2', 'pass', { heat: 'H-778' });
-  await setLine(p, '1.3', 'pass', { dim: '412.5' });
-  await setLine(p, '1.4', 'pass');
-  await p.locator('[data-line="1.5"] input[data-test=choose-photo]').setInputFiles(IMG);
-  await p.locator('[data-line="1.5"] .thumb').waitFor();
-  await setLine(p, '1.5', 'pass');
+  await setLine(p, '1.2', 'pass');
+  await setLine(p, '1.3', 'pass');
+  await p.locator('[data-test=no-pressing]').click();
+  await p.locator('[data-line="1.5"] [data-res=na].on').waitFor();
+  assert(await p.locator('[data-line="1.4"] [data-res=na].on').count(), '1.4 set NA by No pressing');
   await setLine(p, '1.6', 'pass');
+  assert(!(await p.locator('[data-test=sign-verified-1]').count()), 'no verifier sign-off');
   await signAs(p, '[data-test=sign-done-1]', 'Op One');
-  await signAs(p, '[data-test=sign-verified-1]', 'Op One', { expectError: 'must not be the person who did the work' });
-  await signAs(p, '[data-test=sign-verified-1]', 'QC Two');
   await p.locator('[data-stage="2"] [data-test=stage-open]').waitFor();
   assert(/Stage 2/.test(await p.locator('[data-test=job-head]').textContent()), 'header shows stage 2');
 });
@@ -263,7 +262,7 @@ async function seedToStage7(page, wo) {
         await q.repo.save({ ...base, id: 'jobline:' + id + ':' + l.key, kind: 'jobline', key: l.key, stage: st.n, result: 'pass', note: '', by: 'Op One', at: t,
           values: Object.fromEntries((l.measures || []).map((m) => [m.key, m.text ? 'X1' : '10'])), photos: l.photo ? [{ key: 'seed-' + l.key, thumb: '', uploadedAt: t }] : [] });
       }
-      for (const [role, name] of [['done', 'Op One'], ['verified', 'QC Two']]) await q.repo.save({ ...base, id: 'jobsign:' + id + ':' + st.n + ':' + role, kind: 'jobsign', stage: st.n, role, name, at: t });
+      for (const [role, name] of [['done', 'Op One']]) await q.repo.save({ ...base, id: 'jobsign:' + id + ':' + st.n + ':' + role, kind: 'jobsign', stage: st.n, role, name, at: t });
     }
     await q.repo.save({ ...base, id: 'jobsign:' + id + ':2:na', kind: 'jobsign', stage: 2, role: 'na', name: 'Op One', at: t });
   }, wo);

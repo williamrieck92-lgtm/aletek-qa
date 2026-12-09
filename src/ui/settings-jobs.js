@@ -3,7 +3,7 @@ import { h, clear, toast, promptBox, confirmBox } from './dom.js';
 import { signerId } from '../lib/pins.js';
 import { signSheet } from './sign.js';
 
-const ROLES = [['verifier', 'Verifier'], ['qc', 'QC'], ['supervisor', 'Supervisor']];
+const ROLES = [['qc', 'QC'], ['supervisor', 'Supervisor']];
 
 /** save(change, what) is the Settings screen's save for the site+area lists (people live there). */
 export function rolesCard(ctx, s, save) {
@@ -18,7 +18,7 @@ export function rolesCard(ctx, s, save) {
     toast(`${name} sets a new PIN at their next signature`);
   };
   return h('div', { class: 'card' }, h('h2', {}, 'Sign-off roles and PINs'),
-    h('p', { class: 'mut small' }, 'Verifiers release hold points (leading hands and QC). QC closes NCRs, reopens stages, resets PINs and signs final inspection. Supervisors sign the final release. Everyone can do the work and sign "Completed by". A 4-digit PIN stops casual signing as someone else; it is not strong security.'),
+    h('p', { class: 'mut small' }, 'Hold points release when the person who did the work signs "Completed by". QC closes NCRs, reopens stages, resets PINs and signs final inspection. Supervisors sign the final release. Everyone can do the work and sign "Completed by". A 4-digit PIN stops casual signing as someone else; it is not strong security.'),
     people.length ? h('div', { class: 'tablewrap' }, h('table', {},
       h('thead', {}, h('tr', {}, ['Name', ...ROLES.map(([, l]) => l), ''].map((t) => h('th', {}, t)))),
       h('tbody', {}, people.map((p) => h('tr', {}, h('td', {}, p.name),

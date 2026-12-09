@@ -118,11 +118,11 @@ function stageFailKeys(parts, n, open) {
   return open.filter((k) => (k.startsWith('F') ? n === 2 : Number(k.split('.')[0]) === n));
 }
 
-/** Released: verified (or stage 2 NA) and nothing in the stage is failed without a closed NCR. */
+/** Released: Completed by signed (or stage 2 NA) and nothing in the stage is failed without a closed NCR. (No verifier since template rev 2.) */
 function stageReleased(parts, n, open) {
   const st = stageOf(parts, n);
   if (st?.final) return !!(parts.signs.get(`${n}:final-qc`) && parts.signs.get(`${n}:final-sup`));
-  const signed = !!parts.signs.get(`${n}:verified`) || (st?.naStage && stageNA(parts, n));
+  const signed = !!parts.signs.get(`${n}:done`) || (st?.naStage && stageNA(parts, n));
   return signed && !stageFailKeys(parts, n, open).length;
 }
 
@@ -140,7 +140,7 @@ export function jobStatus(parts) {
     const ready = Object.values(a).every(Boolean) && finalLinesOk(parts);
     return { ...base, stage: n, state: ready ? 'ready-final' : 'in-progress' };
   }
-  return { ...base, stage: n, state: parts.signs.get(`${n}:done`) ? 'waiting-verifier' : 'in-progress' };
+  return { ...base, stage: n, state: 'in-progress' };
 }
 
 /** Stage 7 lines the person enters or the end-of-line inspection supplies (7.5, 7.6). */
@@ -155,21 +155,13 @@ export function finalLinesOk(parts) {
   });
 }
 
-/** null when `name` may sign Verified for the stage, otherwise the reason. */
-export function canVerify(parts, n, name) {
-  const doneBy = parts.signs.get(`${n}:done`)?.name;
-  const didLine = [...parts.lines.values()].some((l) => l.stage === n && same(l.by, name));
-  const didFilter = n === 2 && parts.filters.some((f) => same(f.by, name));
-  if (same(doneBy, name) || didLine || didFilter) return 'The verifier must not be the person who did the work';
-  return null;
-}
 
 /** Stage 7 lines the app works out itself. */
 export function stage7Auto(parts) {
   const stages = (parts.job?.template?.stages || []).filter((s) => !s.final);
   const open = unresolved(parts);
   const live = stages.filter((s) => !(s.naStage && stageNA(parts, s.n)));
-  const holds = stages.every((s) => (s.naStage && stageNA(parts, s.n)) || (parts.signs.get(`${s.n}:done`) && parts.signs.get(`${s.n}:verified`)));
+  const holds = stages.every((s) => (s.naStage && stageNA(parts, s.n)) || parts.signs.get(`${s.n}:done`));
   const lines = live.every((s) => activeLines(s).every((l) => { const e = parts.lines.get(l.key); return e?.result && e.by && e.at; }));
   const photos = live.every((s) => activeLines(s).filter((l) => l.photo).every((l) => {
     const e = parts.lines.get(l.key);

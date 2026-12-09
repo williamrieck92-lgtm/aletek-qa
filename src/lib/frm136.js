@@ -8,13 +8,13 @@
 const mm = (key, label) => ({ key, label, unit: 'mm' });
 
 export const FRM136_V1 = {
-  rev: 1,
+  rev: 2, // rev 2: no verifier; no heat no. (1.2) or key dimension (1.3); No pressing option
   form: 'BDB-AUS-ALK-FRM-136 V1',
   stages: [
-    { n: 1, title: 'Processing (nest, cut, press)', lines: [
+    { n: 1, title: 'Processing (nest, cut, press)', naGroup: { label: 'No pressing on this job', keys: ['1.4', '1.5'] }, lines: [
       { key: '1.1', text: 'Drawing revision matches work order before nesting', accept: 'Nest file rev = drawing rev recorded in Job identification' },
-      { key: '1.2', text: 'Material grade and thickness correct', accept: 'Matches drawing; record heat / batch no.', measures: [{ key: 'heat', label: 'Heat / batch no.', unit: '', text: true }] },
-      { key: '1.3', text: 'Laser cut quality', accept: 'No dross, burn-through or bevel; key dimension measured', measures: [mm('dim', 'Key dimension')] },
+      { key: '1.2', text: 'Material grade and thickness correct', accept: 'Matches drawing' },
+      { key: '1.3', text: 'Laser cut quality', accept: 'No dross, burn-through or bevel' },
       { key: '1.4', text: 'Pressed parts correct to drawing / template', accept: 'Profile sits flush on template; no cracking at bends', optional: true },
       { key: '1.5', text: 'Photo of pressed part on template', accept: 'Photo taken', photo: true, optional: true },
       { key: '1.6', text: 'All parts picked and placed on rack in schedule order', accept: 'Part count matches cut list; rack labelled with STK no.' },
@@ -74,7 +74,7 @@ export const FRM136_V1 = {
         { key: '6.6', text: 'Photo of completed unit', accept: 'Photo taken', photo: true },
       ] },
     { n: 7, title: 'Final inspection and release', final: true, lines: [
-      { key: '7.1', text: 'Hold points 1–6 all signed by both operator and verifier', source: 'auto-holds' },
+      { key: '7.1', text: 'Hold points 1–6 all signed off', source: 'auto-holds' },
       { key: '7.2', text: 'Every line item has a result, name and date (no blanks)', source: 'auto-lines' },
       { key: '7.3', text: 'All required photos saved', source: 'auto-photos' },
       { key: '7.4', text: 'All NCRs for this unit closed or dispositioned', source: 'auto-ncrs' },

@@ -3,7 +3,7 @@ import { h, clear, field, selectEl, toast, sheet, fmtDate } from './dom.js';
 import { newJob, jobId, jobParts, jobStatus, normWO, jobNo } from '../lib/jobs.js';
 import { todayISO } from '../lib/dates.js';
 
-export const STATE_LABEL = { 'in-progress': 'In progress', 'waiting-verifier': 'Waiting for verifier', 'on-hold': 'On hold', 'ready-final': 'Ready for final release', released: 'Released' };
+export const STATE_LABEL = { 'in-progress': 'In progress', 'on-hold': 'On hold', 'ready-final': 'Ready for final release', released: 'Released' };
 export const stageLabel = (job, n) => { const s = job.template.stages.find((x) => x.n === n); return s ? `Stage ${n} – ${s.title}` : ''; };
 
 /** Jobs for the site+area with their worked-out status (records grouped once). */
@@ -25,7 +25,7 @@ export async function renderJobs(main, ctx) {
   if (area !== 'fab') { clear(main, h('div', { class: 'card' }, 'In-process jobs are for Fabrication. Choose Fabrication at the top.')); return; }
   const f = (ctx.jobFilters ??= { state: 'open', q: '' });
   const q = h('input', { placeholder: 'Search STK or part', 'aria-label': 'Search STK or part', value: f.q, oninput: (e) => { f.q = e.target.value; paint(); } });
-  const state = selectEl([['open', 'Not released'], ['on-hold', 'On hold'], ['waiting-verifier', 'Waiting for verifier'], ['ready-final', 'Ready for final release'], ['released', 'Released'], ['all', 'All']], f.state,
+  const state = selectEl([['open', 'Not released'], ['on-hold', 'On hold'], ['ready-final', 'Ready for final release'], ['released', 'Released'], ['all', 'All']], f.state,
     { 'aria-label': 'Status', onchange: (e) => { f.state = e.target.value; paint(); } });
   const body = h('tbody');
   const count = h('span', { class: 'mut small' });

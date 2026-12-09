@@ -49,8 +49,8 @@ The **Jobs** tab (shown when the area is Fabrication) puts the *Fabrication Qual
 - **+ New job**: STK no. (the work order number, and the job's number), part no., drawing no. + rev, quantity. Typing an STK that is already open opens that job.
 - **Lines**: P / F / NA. Lines that ask for a measurement need the value; photo lines need a photo. The name picked on
   the iPad and the time are recorded with each line.
-- **Hold points (stop points)**: the next stage stays locked until **Completed by** (anyone, name + PIN) and
-  **Verified / released by** (a Verifier who did no work in that stage, name + PIN) are signed.
+- **Hold points (stop points)**: the next stage stays locked until **Completed by** is signed (name + PIN).
+- **No pressing on this job** (stage 1) sets 1.4 and 1.5 to Not applicable in one tap.
 - **Fail**: the job goes **On hold**. Record the NCR no. (raised in the NCM app) and its disposition; QC closes it
   with their PIN. Rework means the line is redone; the earlier Fail stays in its history.
 - **Stage 2** can be signed *Not applicable* when there are no filters or DPF.
@@ -60,7 +60,7 @@ The **Jobs** tab (shown when the area is Fabrication) puts the *Fabrication Qual
 - **PINs**: 4 digits, set by each person at their first signature, stored only as a salted hash. QC can reset one in
   Settings. Five wrong tries pause the name for a minute on that iPad. It deters casual signing as someone else; it is
   not strong security.
-- **Settings → Sign-off roles and PINs** marks people as Verifier, QC or Supervisor. **Settings → Job checks** edits
+- **Settings → Sign-off roles and PINs** marks people as QC or Supervisor. **Settings → Job checks** edits
   the FRM-136 lines; open jobs keep the checks they were opened with.
 
 ## Register and reports

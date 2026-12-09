@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FRM136_V1 } from '../src/lib/frm136.js';
-import { jobId, lineId, signId, ncrId, filterId, newJob, jobParts, lineCanPass, jobStatus, canVerify, stage7Auto, eolFor, jobFailures, jobSummaryRows, ncrState, newFilter, unresolved, jobNo } from '../src/lib/jobs.js';
+import { jobId, lineId, signId, ncrId, filterId, newJob, jobParts, lineCanPass, jobStatus, stage7Auto, eolFor, jobFailures, jobSummaryRows, ncrState, newFilter, unresolved, jobNo } from '../src/lib/jobs.js';
 
 const T = (m) => `2026-12-09T0${m}:00:00.000Z`; // times in order: T(1) < T(2) …
 const job0 = () => newJob({ site: 'BDB', area: 'fab', stk: '125330', part: 'P-1', drawing: 'D-9', drawingRev: 'B', qty: 2, openedBy: 'Op One', date: '2026-12-09', template: FRM136_V1 });
@@ -19,7 +19,7 @@ function passStage(job, n, by = 'Op One', at = T(1)) {
     photos: d.photo ? [{ key: `ph-${d.key}`, thumb: '', uploadedAt: T(1) }] : [],
   }));
 }
-const released = (job, n) => [...passStage(job, n), sign(job, n, 'done', 'Op One'), sign(job, n, 'verified', 'QC Two')];
+const released = (job, n) => [...passStage(job, n), sign(job, n, 'done', 'Op One')];
 
 test('FRM136_V1 has 7 stages and the form\'s line keys', () => {
   const keys = (n) => stageDefs(n).lines.map((l) => l.key);
@@ -60,13 +60,11 @@ test('6.4 can\'t pass when the torque wrench calibration is overdue', () => {
   assert.equal(lineCanPass(d64, entry, { ...job, fields: { torqueId: 'TW-3', calDue: '2027-01-01' } }, '2026-12-09'), null);
 });
 
-test('a stage is released only after Completed by and Verified, and the next stage opens', () => {
+test('a stage is released once Completed by is signed (no verifier), and the next stage opens', () => {
   const job = job0();
   let st = jobStatus(jobParts([job, ...passStage(job, 1)], job.id));
   assert.equal(st.stage, 1); assert.equal(st.state, 'in-progress');
   st = jobStatus(jobParts([job, ...passStage(job, 1), sign(job, 1, 'done', 'Op One')], job.id));
-  assert.equal(st.stage, 1); assert.equal(st.state, 'waiting-verifier');
-  st = jobStatus(jobParts([job, ...released(job, 1)], job.id));
   assert.equal(st.stage, 2); assert.equal(st.state, 'in-progress');
   assert.equal(st.stageDone(1), true);
 });
@@ -97,21 +95,12 @@ test('stage 2 marked not applicable skips to stage 3', () => {
   assert.equal(st.stage, 3);
 });
 
-test('the verifier can\'t be someone who did a line in that stage', () => {
-  const job = job0();
-  const lines = passStage(job, 1).map((l) => (l.key === '1.2' ? { ...l, by: 'Helper Three' } : l));
-  const parts = jobParts([job, ...lines, sign(job, 1, 'done', 'Op One')], job.id);
-  assert.match(canVerify(parts, 1, 'Op One'), /must not be the person who did the work/);
-  assert.match(canVerify(parts, 1, 'helper three'), /must not be the person who did the work/);
-  assert.equal(canVerify(parts, 1, 'QC Two'), null);
-});
-
 test('a job keeps its template snapshot when the template changes', () => {
   const tpl = structuredClone(FRM136_V1);
   const job = newJob({ site: 'BDB', area: 'fab', stk: 'W1', openedBy: 'Op One', date: '2026-12-09', template: tpl });
   tpl.stages[0].lines.push({ key: '1.7', text: 'New line', accept: '' });
-  tpl.rev = 2;
-  assert.equal(job.template.rev, 1);
+  tpl.rev = 3;
+  assert.equal(job.template.rev, 2);
   assert.equal(job.template.stages[0].lines.length, 6);
 });
 
@@ -219,4 +208,12 @@ test('the STK number is the job number', () => {
   assert.equal(j.stk, '125330');
   assert.equal(jobNo(j), '125330');
   assert.equal(jobNo({ wo: 'OLD-1' }), 'OLD-1', 'jobs opened before the change still show their number');
+});
+
+test('stage 1 asks for no heat no. or key dimension, and has a No pressing option for 1.4 and 1.5', () => {
+  const st = stageDefs(1);
+  assert.ok(!st.lines.find((l) => l.key === '1.2').measures?.length, '1.2 has no heat no.');
+  assert.ok(!st.lines.find((l) => l.key === '1.3').measures?.length, '1.3 has no key dimension');
+  assert.deepEqual(st.naGroup, { label: 'No pressing on this job', keys: ['1.4', '1.5'] });
+  assert.ok(stageDefs(3).lines.find((l) => l.key === '3.5').measures.length, 'other measured values stay');
 });
