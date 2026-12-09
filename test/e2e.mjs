@@ -58,7 +58,7 @@ async function inspect(page, { stk = '125330', part, fail, photo = false }) {
   if (fail) {
     await page.locator(`[data-check=${fail}]`).click();
     await page.getByLabel('Minor failure mode').selectOption({ index: 1 });
-    if (photo) {
+    if (photo || fail) { // a failure always needs its photo
       await page.locator('.failpanel input[data-test=choose-photo]').setInputFiles(IMG);
       await page.locator('.failpanel .thumb').waitFor();
     }
@@ -96,6 +96,40 @@ await step('A inspects a failed part with a photo; B sees it and opens the photo
   const w = await B.page.locator('.full img').evaluate((img) => new Promise((ok) => (img.complete ? ok(img.naturalWidth) : (img.onload = () => ok(img.naturalWidth)))));
   assert(w === 800, `full photo width ${w}`);
   await B.page.locator('.full button').click();
+});
+
+await step('a failure needs its photo, a re-check needs a photo of the reworked part, and the part stays a first-time failure', async () => {
+  const p = A.page;
+  await p.goto(APP + '#inspect');
+  await p.getByLabel('STK number').fill('125330');
+  if (await p.getByLabel('SPF number').count()) await p.getByLabel('SPF number').fill('205');
+  await p.getByLabel('Part number').fill('RC-1');
+  await p.locator('[data-check=threads]').click();
+  await p.getByLabel('Minor failure mode').selectOption({ index: 1 });
+  await p.locator('[data-test=save]').click();
+  await p.locator('.toast', { hasText: 'photo of each failure' }).waitFor();
+  await p.locator('.failpanel input[data-test=choose-photo]').setInputFiles(IMG);
+  await p.locator('.failpanel .thumb').waitFor();
+  await p.locator('[data-test=save]').click();
+  await p.locator('.toast', { hasText: 'part RC-1' }).waitFor();
+  await p.getByRole('button', { name: '↻ Re-check a failed part' }).click();
+  await p.locator('.veil').getByRole('button', { name: /^RC-1 / }).click();
+  await p.locator('[data-test=save]').click();
+  await p.locator('.toast', { hasText: 'photo of the re-checked part' }).waitFor();
+  await p.locator('[data-test=part-photos] input[data-test=choose-photo]').setInputFiles(IMG);
+  await p.locator('[data-test=part-photos] .thumb').waitFor();
+  await p.locator('[data-test=save]').click();
+  await p.locator('.toast', { hasText: 'part RC-1 PASS' }).waitFor();
+  const recs = await p.evaluate(async () => (await window.__qa.records()).filter((r) => r.kind === 'inspection' && r.part === 'RC-1'));
+  assert(recs.length === 2, 'the failure and its re-check are both kept');
+  const first = recs.find((r) => r.firstTime);
+  assert(first.result === 'fail', 'the first-time result stays Fail');
+  await p.goto(APP + '#inspect?id=' + encodeURIComponent(first.id));
+  await p.locator('[data-check=threads]').click();
+  await p.locator('[data-check=threads]').click();
+  await p.locator('[data-test=save]').click();
+  await p.locator('.toast', { hasText: 're-checked, so its first-time failure stays' }).waitFor();
+  await syncNow(p);
 });
 
 await step('offline: saves wait, the app reopens with no signal, then each uploads once', async () => {

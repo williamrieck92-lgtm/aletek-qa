@@ -8,7 +8,7 @@ import { detectWorkbook, parseWorkbook, normaliseMode, sheetsFromWorkbook } from
 const BL_HEAD = ['Date', 'Shift', 'STK Number', 'SPF Number', 'Part Number', 'Person Responsible', 'First Time Pass', 'Folds', 'Fold Size', 'Sew &Cuts', 'Top Sew', 'Panel size', 'Pins', 'Insulation', 'Backstitching', 'Threads', 'Joins (if applicable)', 'Sew lines (if Applicable', 'Cables (if applicable', 'Binding Tape (if applicable)', 'Etching', 'Material Quality'];
 const T = true;
 // Threads (index 8 of the checks) unticked, joins/cables/binding unticked, sew lines ticked
-const blRow = (part, ftp, threads = T) => [46356, 'A Day', 125330, 205, part, 'Tamika Cross', ftp, T, T, T, T, T, T, T, T, threads, '', T, '', '', T, T];
+const blRow = (part, ftp, threads = T) => [46356, 'A Day', 125330, 205, part, 'Op Three', ftp, T, T, T, T, T, T, T, T, threads, '', T, '', '', T, T];
 const blankets = () => ({
   'QA Checklist Wk 1': [BL_HEAD, blRow('177-683', 'Fail', ''), blRow('142-808', 'Pass'), [46356, 'A Day', false, false, false, false, false, ...Array(15).fill(false)]],
   'QA Register Wk 1': [['Date', 'Shift', 'STK Number', 'SPF Number', 'Part Number', 'Issue', 'Person responsible', 'Failure Modes', 'Minor Failure Modes'],

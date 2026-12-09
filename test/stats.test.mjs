@@ -40,10 +40,10 @@ test('byMode is sorted desc and minors add up', () => {
 });
 
 test('person x mode table uses failure person, else operator', () => {
-  const s = summarise([insp({ operator: 'Kyle', result: 'fail', failures: [fail('Insulation', '', 'Tamika Cross'), fail('Threads')] })]);
-  assert.equal(s.byPersonMode.cells['Tamika Cross'].Insulation, 1);
+  const s = summarise([insp({ operator: 'Kyle', result: 'fail', failures: [fail('Insulation', '', 'Op Three'), fail('Threads')] })]);
+  assert.equal(s.byPersonMode.cells['Op Three'].Insulation, 1);
   assert.equal(s.byPersonMode.cells.Kyle.Threads, 1);
-  assert.equal(s.byPersonMode.totals['Tamika Cross'], 1);
+  assert.equal(s.byPersonMode.totals['Op Three'], 1);
 });
 
 test('missing mode reports as Unclassified', () => {

@@ -137,12 +137,12 @@ history       [{ at, by, what }]   short audit trail of edits
 │ Inspect   Register   Reports   Settings                                     │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │ Date 08/12  Shift [A Day▾]  STK [125330]  SPF [205]      ← kept between parts│
-│ Part no. [177-683]   Person responsible [Tamika Cross ▾]                     │
+│ Part no. [177-683]   Person responsible [Op Three ▾]                     │
 │                                                                              │
 │  Folds ✓   Fold size ✓   Sew&Cuts ✓   Top sew ✓   Panel ✓   Pins ✓          │
 │  Insulation ✗   Backstitch ✓   Threads ✓   Joins –   Sew lines –  …          │
 │  ↳ Insulation FAILED: mode [Insulation▾] minor [Not pushed to edge▾]         │
-│     person [Tamika Cross▾]  note […]  NCR# […]  [📷 Take photo] [🖼 Choose]   │
+│     person [Op Three▾]  note […]  NCR# […]  [📷 Take photo] [🖼 Choose]   │
 │                                                                              │
 │ [📷 Photo of part]                     [ Save & next part ]  (Re-check …)    │
 └──────────────────────────────────────────────────────────────────────────────┘

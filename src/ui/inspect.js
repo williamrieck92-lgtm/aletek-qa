@@ -1,6 +1,6 @@
 // Inspect screen: header kept between parts, tap-to-cycle check tiles, a failure panel per failed check, photos.
 import { h, clear, field, selectEl, suggestInput, toast, sheet, confirmBox, fmtDate } from './dom.js';
-import { newInspection, cycleCheck, finalise, makeRecheck } from '../lib/model.js';
+import { newInspection, cycleCheck, finalise, makeRecheck, saveProblem } from '../lib/model.js';
 import { todayISO, addDays } from '../lib/dates.js';
 import { NO_INITIALS } from '../lib/defaults.js';
 import { photoButtons, thumbStrip, openPhoto } from './photos.js';
@@ -46,7 +46,7 @@ export async function renderInspect(main, ctx) {
 
   const grid = h('div', { class: 'checks', role: 'group', 'aria-label': 'Checks' });
   const fails = h('div');
-  const partPhotos = h('div');
+  const partPhotos = h('div', { 'data-test': 'part-photos' });
   const counter = h('div', { class: 'counter' });
   // stays on screen after 'Save & next part' clears the form, so it's clear the part was recorded
   const lastSaved = h('div', { class: 'lastsaved', 'data-test': 'last-saved', role: 'status' });
@@ -122,7 +122,10 @@ export async function renderInspect(main, ctx) {
   async function save() {
     if (!draft.stk) { stk.focus(); return toast('Enter the STK number'); }
     if (!draft.part) { part.focus(); return toast('Enter the part number'); }
-    if (settings.photoRequiredOnFail && draft.failures.some((f) => !(f.photos || []).length)) return toast('Add a photo to each failure before saving');
+    const rechecked = !!editing && (await ctx.records()).some((r) => r.recheckOf === editing.id && !r.deleted);
+    const problem = saveProblem(draft, { original: editing, rechecked });
+    if (problem) return toast(problem, 4000);
+    if (editing?.result === 'fail' && editing.firstTime && !draft.failures.length && !(await confirmBox('This part was saved as a failure. Changing it to a pass removes it from first-time pass. Only do this if the failure was entered by mistake.', { ok: 'Change to pass' }))) return;
     if (draft.failures.some((f) => !f.mode) && !(await confirmBox('A failure has no failure mode chosen. Save anyway?', { ok: 'Save anyway' }))) return;
     draft.operator = draft.operator || NO_INITIALS;
     for (const f of draft.failures) f.person = f.person || draft.operator;

@@ -63,7 +63,6 @@ export async function renderSettings(main, ctx) {
     h('button', { class: 'btn', style: { minHeight: '30px', padding: '2px 8px' }, 'aria-label': `Remove shift ${x}`, onclick: async () => { if (await confirmBox(`Remove the shift "${x}" from the list? Old inspections keep it.`, { ok: 'Remove' })) save((s) => ({ ...s, shifts: s.shifts.filter((y) => y !== x) }), `Removed shift ${x}`); } }, '✕'))),
     h('button', { class: 'btn dark', onclick: async () => { const n = await promptBox('Add a shift', 'Shift name', { ok: 'Add' }); if (n && !s.shifts.includes(n)) save((s) => ({ ...s, shifts: [...s.shifts, n] }), `Added shift ${n}`); } }, '+ Add shift'));
 
-  const photoReq = h('label', { class: 'btns', style: { fontWeight: 600 } }, h('input', { type: 'checkbox', checked: !!s.photoRequiredOnFail, style: { width: '24px', minHeight: '24px' }, onchange: (e) => save((s) => ({ ...s, photoRequiredOnFail: e.target.checked }), `Photo required on fail ${e.target.checked ? 'on' : 'off'}`) }), 'A photo is required for every failure before saving');
 
   const deviceCard = h('div', { class: 'card' }, h('h2', {}, 'This device'),
       h('p', {}, h('b', {}, 'Inspecting: '), ctx.prefs.inspector, ' ', h('button', { class: 'btn', onclick: () => pickInspector(ctx) }, 'Change inspector')),
@@ -86,7 +85,6 @@ export async function renderSettings(main, ctx) {
     area === 'fab' ? rolesCard(ctx, s, save) : null,
     area === 'fab' ? await templateCard(ctx, () => renderSettings(main, ctx)) : null,
     h('div', { class: 'card' }, h('h2', {}, `Shifts – ${siteN}`), shifts),
-    h('div', { class: 'card' }, h('h2', {}, 'Photos'), photoReq),
     importCard(ctx),
     h('div', { class: 'card' }, h('h2', {}, 'Backup'), h('p', { class: 'mut' }, 'Everything is kept in the cloud once synced. A backup file is an extra copy: every inspection and every photo on this device in one .zip.'),
       h('button', { class: 'btn dark', onclick: async (e) => { e.target.disabled = true; try { const r = await exportBackup(ctx); toast(`Backup made: ${r.records} records, ${r.photos} photos`); } finally { e.target.disabled = false; } } }, 'Make a backup file')),

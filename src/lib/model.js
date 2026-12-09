@@ -52,3 +52,17 @@ export function makeRecheck(failed, user) {
 export function softDelete(insp, reason, user) {
   return finalise({ ...insp, deleted: true, deletedReason: reason }, user, `Deleted: ${reason}`);
 }
+
+/**
+ * Why an inspection can't be saved yet, or null.
+ * - every failure needs a photo of the fault (failures already saved without one, before this rule, may stay as they are)
+ * - a re-check needs a photo of the reworked part
+ * - a part that has been re-checked keeps its first-time failure: it can't be edited to a pass
+ */
+export function saveProblem(draft, { original = null, rechecked = false } = {}) {
+  const had = new Set((original?.failures || []).map((f) => f.id));
+  if (draft.failures.some((f) => !had.has(f.id) && !(f.photos || []).length)) return 'Add a photo of each failure before saving';
+  if (draft.recheckOf && !(draft.photos || []).some((p) => !p.failureId)) return 'Take a photo of the re-checked part before saving';
+  if (original && rechecked && original.result === 'fail' && !draft.failures.length) return 'This part has been re-checked, so its first-time failure stays. It cannot be changed to a pass.';
+  return null;
+}

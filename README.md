@@ -36,10 +36,10 @@ until it's changed. In **Settings → This device → Make it …** a login can 
 1. Date, shift, STK and SPF stay filled in between parts. Enter the part number and the person responsible.
 2. Every check starts as ✓ Pass ("if applicable" checks start as – N/A). Tap a check once for ✗ Fail, again for N/A.
 3. A failed check opens a panel: failure mode (already set from the check), minor mode, person, what was wrong,
-   NCR no. and **📷 Take photo of fault** / **🖼 Choose photos**.
+   NCR no. and **📷 Take photo of fault** / **🖼 Choose photos**. Every failure needs a photo before it saves.
 4. **Save & next part.** The counter shows today's checked and failed parts.
-5. After rework, **↻ Re-check a failed part** finds the failed part and records the re-check. Re-checks don't count
-   towards first-time pass.
+5. After rework, **↻ Re-check a failed part** finds the failed part and records the re-check, with a photo of the
+   reworked part. The original failure always counts against first-time pass; a re-checked part can't be edited to a pass.
 
 ## In-process jobs (Fabrication, FRM-136)
 

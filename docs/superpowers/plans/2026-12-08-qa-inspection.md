@@ -84,7 +84,7 @@
   - 10 first-time inspections with 2 failed (one with 2 failures) plus 1 re-check → `checked 10, failedParts 2, failures 3, ftpPct 0.8`
   - A tally `{ date:'2025-12-01', checked: 31 }` plus 6 failed inspections with `countedInTally` → `checked 31, failedParts 6, ftpPct ≈ 0.8065` (matches El Paso WK49 day 1, 0.80645)
   - `byMode` is sorted desc and its minors add up to the mode count
-  - `byPersonMode.cells['Tamika Cross']['Insulation'] === 1`
+  - `byPersonMode.cells['Op Three']['Insulation'] === 1`
   - Soft-deleted records are excluded, and `filterRecords` with `from/to` is inclusive
   - **(Review Focus 5)** A record whose mode `'Old Mode'` is no longer in `DEFAULT_MODES` still shows in `byMode` as `'Old Mode'`
 - [ ] **Step 2:** Run `npm test`. Expected: FAIL.
