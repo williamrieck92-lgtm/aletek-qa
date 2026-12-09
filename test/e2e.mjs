@@ -26,8 +26,8 @@ const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
 
 if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.error('Run npm run build first.'); process.exit(1); }
 await serve(DIST, APP_PORT);
-const FLOOR_EMAIL = 'floor-ipad@example.com';
-const cloud = await standin(CLOUD_PORT, { [EMAIL]: PW, [FLOOR_EMAIL]: PW }, { admins: [EMAIL] });
+const FLOOR_EMAIL = 'floor-ipad@example.com', NEW_EMAIL = 'new-starter@example.com';
+const cloud = await standin(CLOUD_PORT, { [EMAIL]: PW, [FLOOR_EMAIL]: PW, [NEW_EMAIL]: PW }, { admins: [EMAIL], mustSet: [NEW_EMAIL] });
 const browser = await chromium.launch();
 const errors = [];
 
@@ -347,6 +347,26 @@ await step('Settings are for admin logins; a floor login keeps This device only'
   await F.context.close();
   await A.page.goto(APP + '#settings');
   await A.page.getByRole('heading', { name: /^People –/ }).waitFor();
+});
+
+await step('a new login sets its own password before using the app', async () => {
+  const context = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true });
+  const p = await context.newPage();
+  await p.goto(APP);
+  await p.getByLabel('Email').fill(NEW_EMAIL);
+  await p.getByLabel('Password').fill(PW);
+  await p.getByRole('button', { name: 'Sign in' }).click();
+  await p.getByRole('heading', { name: 'Set your password' }).waitFor();
+  await p.getByLabel('New password', { exact: true }).fill('my-own-pass-9');
+  await p.getByLabel('New password again').fill('my-own-pass-8');
+  await p.getByRole('button', { name: 'Save password' }).click();
+  await p.locator('[role=alert]', { hasText: "don't match" }).waitFor();
+  await p.getByLabel('New password again').fill('my-own-pass-9');
+  await p.getByRole('button', { name: 'Save password' }).click();
+  await p.getByPlaceholder('Type your name').waitFor({ timeout: 8000 }).catch(async () => { throw new Error('stuck: ' + (await p.locator('[role=alert]').innerText()) + ' | ' + JSON.stringify(await p.$$eval('input', (els) => els.map((e) => [e.getAttribute('aria-label'), e.value])))); });
+  await context.close();
+  await A.page.goto(APP + '#settings');
+  await A.page.getByRole('button', { name: 'Change password' }).waitFor();
 });
 
 await step('printing a released job shows every stage and both final signatures', async () => {

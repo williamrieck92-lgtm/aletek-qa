@@ -41,6 +41,7 @@ test('createUsers makes confirmed logins with the admin flag and reports ones th
     assert.equal(made[0].app_metadata.qa_admin, false);
     assert.equal(made[1].app_metadata.qa_admin, true);
     assert.equal(made[0].user_metadata.name, 'Op One');
+    assert.equal(made[0].user_metadata.must_set_password, true, 'they choose their own password at first sign-in');
     assert.deepEqual(out.map((r) => r.status), ['created', 'created', 'exists']);
     assert.equal(out[0].password, made[0].password);
     assert.equal(out[2].password, '');

@@ -61,3 +61,33 @@ export function pickInspector(ctx, { first = false } = {}) {
     if (first) dlg.el.querySelector('button[aria-label=Close]')?.remove();
   });
 }
+
+/** Choose a new password. As a full screen at first sign-in (resolves once saved), or as a sheet from Settings. */
+export function setPasswordScreen(root, ctx, { first = true } = {}) {
+  return new Promise((resolve) => {
+    const pw = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'New password' });
+    const pw2 = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'New password again' });
+    const msg = h('p', { class: 'mut', role: 'alert' });
+    const btn = h('button', { class: 'btn pri big', type: 'submit', style: { width: '100%' } }, 'Save password');
+    let dlg;
+    const form = h('form', {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (pw.value !== pw2.value) { msg.textContent = "The two passwords don't match"; return; }
+        btn.disabled = true; msg.textContent = 'Saving…';
+        try { await ctx.api.setPassword(pw.value); } catch (err) { msg.textContent = err.message; btn.disabled = false; return; }
+        dlg?.close();
+        resolve(true);
+      },
+    }, field('New password', pw), h('div', { style: { height: '10px' } }), field('New password again', pw2), h('div', { style: { height: '14px' } }), btn, msg);
+    const intro = h('p', { class: 'mut' }, first ? 'Choose your own password for this login (at least 8 characters). Use it from now on instead of the one you were given.' : 'At least 8 characters. Other iPads signed in with this login stay signed in.');
+    if (first) {
+      clear(root, h('div', { class: 'gate' }, h('div', { class: 'card' },
+        h('img', { src: 'aletek-logo.png', alt: 'Aletek', style: { height: '34px', marginBottom: '8px' } }),
+        h('h1', {}, 'Set your password'), intro, form)));
+      setTimeout(() => pw.focus(), 50);
+    } else {
+      dlg = sheet('Change password', h('div', {}, intro, form));
+    }
+  });
+}

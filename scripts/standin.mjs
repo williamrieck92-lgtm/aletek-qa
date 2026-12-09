@@ -3,19 +3,20 @@
 import http from 'node:http';
 import path from 'node:path';
 
-export function standin(port = 54321, users = { 'me@example.com': 'secret-pass' }, { admins = Object.keys(users) } = {}) {
+export function standin(port = 54321, users = { 'me@example.com': 'secret-pass' }, { admins = Object.keys(users), mustSet = [] } = {}) {
   const ids = Object.fromEntries(Object.keys(users).map((e, i) => [e, `00000000-0000-0000-0000-${String(i + 1).padStart(12, '0')}`]));
   const rows = new Map(); // id -> { id, kind, site, area, date, data, rev, deleted, updated_by, seq, updated_at }
   const objects = new Map(); // 'qa-photos/<path>' -> { data, type }
   const log = [];
   let seq = 0;
-  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS' };
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS' };
   const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { ...cors, 'Content-Type': type }); res.end(typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body)); };
   const read = (req) => new Promise((ok) => { const b = []; req.on('data', (c) => b.push(c)); req.on('end', () => ok(Buffer.concat(b))); });
   const userOf = (req) => { const m = /Bearer tok-(.+)$/.exec(req.headers.authorization || ''); return m && Object.values(ids).includes(m[1]) ? m[1] : null; };
   const adminIds = new Set(admins.map((e) => ids[e]));
+  const meta = Object.fromEntries(Object.keys(users).map((e) => [ids[e], { must_set_password: mustSet.includes(e) }]));
   const emailOf = (uid) => Object.keys(ids).find((e) => ids[e] === uid);
-  const token = (uid, email = emailOf(uid)) => ({ access_token: `tok-${uid}`, refresh_token: `ref-${uid}`, expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email, app_metadata: { qa_admin: adminIds.has(uid) } } });
+  const token = (uid, email = emailOf(uid)) => ({ access_token: `tok-${uid}`, refresh_token: `ref-${uid}`, expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email, app_metadata: { qa_admin: adminIds.has(uid) }, user_metadata: meta[uid] } });
   // Same rule as the trigger: Settings and job checks are changed only by admin logins; others' changes are skipped.
   const adminOnly = (id) => /^(settings|jobtemplate):/.test(id);
 
@@ -42,6 +43,13 @@ export function standin(port = 54321, users = { 'me@example.com': 'secret-pass' 
     }
     const uid = userOf(req);
     if (!uid) return send(res, 401, { message: 'JWT required' });
+    if (u.pathname === '/auth/v1/user' && req.method === 'PUT') { // a login changing its own password / metadata
+      const j = JSON.parse(body.toString() || '{}');
+      if (j.password !== undefined && String(j.password).length < 6) return send(res, 422, { msg: 'Password should be at least 6 characters.' });
+      if (j.password !== undefined) users[emailOf(uid)] = j.password;
+      if (j.data) meta[uid] = { ...meta[uid], ...j.data };
+      return send(res, 200, token(uid).user);
+    }
     if (u.pathname === '/rest/v1/qa_records') {
       if (req.method === 'GET') {
         const inIds = /^in\.\((.*)\)$/.exec(u.searchParams.get('id') || '');

@@ -4,7 +4,8 @@
 //   node scripts/create-users.mjs "C:\path\to\logins.csv"
 //
 // logins.csv: one person per line, `name,email,admin` (admin = yes/no). A header line is fine.
-// Each new login is confirmed (no email sent) and gets a random starting password. The passwords are written to
+// Each new login is confirmed (no email sent) and gets a random starting password, which the person replaces with
+// their own at first sign-in. The passwords are written to
 // <list>-passwords.csv next to the list, for handing out; delete that file once everyone has theirs.
 // Logins that already exist are left alone. The service_role key is only read from the environment and never stored.
 import crypto from 'node:crypto';
@@ -30,7 +31,7 @@ export async function createUsers({ url = DEFAULT_URL, key, rows }) {
     const res = await fetch(`${url}/auth/v1/admin/users`, {
       method: 'POST',
       headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: r.email, password, email_confirm: true, app_metadata: { qa_admin: r.admin }, user_metadata: { name: r.name } }),
+      body: JSON.stringify({ email: r.email, password, email_confirm: true, app_metadata: { qa_admin: r.admin }, user_metadata: { name: r.name, must_set_password: true } }),
     });
     const j = await res.json().catch(() => ({}));
     const msg = j.msg || j.message || j.error_description || j.error || '';

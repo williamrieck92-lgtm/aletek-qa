@@ -1,7 +1,7 @@
 // Settings: this device, lists for the current site and area (checks, failure modes, people, shifts), import, backup.
 import { h, clear, field, selectEl, toast, promptBox, confirmBox } from './dom.js';
 import { SITES, AREAS, AREAS_BY_SITE, NO_INITIALS } from '../lib/defaults.js';
-import { pickInspector } from './signin.js';
+import { pickInspector, setPasswordScreen } from './signin.js';
 import { importCard } from './importer.js';
 import { exportBackup } from '../export/backup.js';
 import { rolesCard, templateCard } from './settings-jobs.js';
@@ -70,7 +70,7 @@ export async function renderSettings(main, ctx) {
       h('p', {}, h('b', {}, 'Signed in as: '), email || '—', ' ', h('button', { class: 'btn', onclick: async () => {
         const waiting = (await ctx.repo.outbox()).length;
         if (await confirmBox(waiting ? `${waiting} changes haven't uploaded yet. They stay on this device and upload after you sign in again. Sign out?` : 'Sign out of this device?', { ok: 'Sign out' })) { await ctx.api.signOut(); sessionStorage.setItem('qa-signin', '1'); location.reload(); }
-      } }, 'Sign out')),
+      } }, 'Sign out'), ' ', h('button', { class: 'btn', onclick: async () => { if (await setPasswordScreen(main, ctx, { first: false })) toast('Password changed'); } }, 'Change password')),
       uid ? h('p', {}, h('b', {}, 'This login opens on: '), profile ? `${SITES.find((x) => x.code === profile.site)?.name} · ${AREAS.find((x) => x.code === profile.area)?.name}` : 'whatever was last used', ' ',
         h('button', { class: 'btn', onclick: async () => { await ctx.repo.save({ ...(profile || {}), id: `profile:${uid}`, kind: 'profile', site, area, date: '', rev: (profile?.rev || 0) + 1, updatedAt: new Date().toISOString(), history: [] }); toast(`This login now opens on ${siteN} · ${areaN}`); renderSettings(main, ctx); } }, `Make it ${siteN} · ${areaN}`)) : null);
   // the lists, roles, job checks, import and backup are for admin logins (set in Supabase); everyone keeps This device

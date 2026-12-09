@@ -10,8 +10,8 @@ import { newInspection, finalise, cycleCheck } from '../src/lib/model.js';
 
 let srv, url;
 const USER = 'qa-bdb-blankets@example.com', PW = 'floor-pass';
-const FLOOR = 'floor-ipad@example.com';
-before(async () => { srv = await standin(0, { [USER]: PW, [FLOOR]: PW }, { admins: [USER] }); url = `http://localhost:${srv.port}`; });
+const FLOOR = 'floor-ipad@example.com', NEWBIE = 'new-starter@example.com';
+before(async () => { srv = await standin(0, { [USER]: PW, [FLOOR]: PW, [NEWBIE]: PW }, { admins: [USER], mustSet: [NEWBIE] }); url = `http://localhost:${srv.port}`; });
 after(() => srv.server.close());
 
 const user = { id: 'u', name: 'Tester' };
@@ -295,4 +295,17 @@ test('admin: a login made admin while signed in is recognised when Settings next
     assert.equal(await floor.api.isAdmin({ recheck: true }), true);
   } finally { srv.setAdmin(FLOOR, false); }
   assert.equal(await floor.api.isAdmin({ recheck: true }), false, 'and loses it again');
+});
+
+test('password: a new login must set its own password, which then replaces the starting one', async () => {
+  const d = await device(url, NEWBIE);
+  assert.equal(await d.api.mustSetPassword(), true);
+  assert.equal(await (await device()).api.mustSetPassword(), false, 'other logins are not asked');
+  await assert.rejects(d.api.setPassword('short'), /at least 8/);
+  await d.api.setPassword('my-own-pass-9');
+  assert.equal(await d.api.mustSetPassword(), false);
+  const again = createApi({ url, anonKey: 'anon' }, createRepo(createMemoryBackend()));
+  await assert.rejects(again.signIn(NEWBIE, PW), /not accepted/);
+  await again.signIn(NEWBIE, 'my-own-pass-9');
+  assert.equal(await again.mustSetPassword(), false, 'not asked again');
 });

@@ -8,7 +8,7 @@ import { CLOUD } from './cloud-config.js';
 import { AREAS_BY_SITE, defaultSettings, settingsId } from './lib/defaults.js';
 import { FRM136_V1 } from './lib/frm136.js';
 import { mountShell } from './ui/shell.js';
-import { renderSignIn, pickInspector } from './ui/signin.js';
+import { renderSignIn, pickInspector, setPasswordScreen } from './ui/signin.js';
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
 
@@ -55,6 +55,7 @@ async function main() {
   const start = async () => {
     ctx.userId = await api.userId();
     sync.start();
+    if (await api.mustSetPassword()) await setPasswordScreen(root, ctx);
     if (!ctx.prefs.inspector) await pickInspector(ctx, { first: true });
     mountShell(root, ctx);
   };

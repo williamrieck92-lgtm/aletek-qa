@@ -32,7 +32,9 @@ export function createApi(cfg, kv) {
 
   async function storeSession(j, email) {
     // admin: set per login in Supabase (app_metadata.qa_admin, which only the project owner can change)
-    session = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at ?? Math.floor(Date.now() / 1000) + (j.expires_in ?? 3600), user_id: j.user?.id, email: j.user?.email || email, admin: j.user?.app_metadata ? j.user.app_metadata.qa_admin === true : undefined };
+    session = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at ?? Math.floor(Date.now() / 1000) + (j.expires_in ?? 3600), user_id: j.user?.id, email: j.user?.email || email, admin: j.user?.app_metadata ? j.user.app_metadata.qa_admin === true : undefined,
+      // logins made by scripts/create-users.mjs start with must_set_password: they choose their own before using the app
+      mustSetPassword: j.user?.user_metadata?.must_set_password === true };
     await kv.kvSet('session', session);
   }
   const getSession = async () => (session === undefined ? (session = (await kv.kvGet('session')) || null) : session);
@@ -68,6 +70,19 @@ export function createApi(cfg, kv) {
       }
     },
     async signOut() { session = null; await kv.kvSet('session', null); },
+    async mustSetPassword() { return (await getSession())?.mustSetPassword === true; },
+    /** Change this login's password (and clear the "set your password" flag). */
+    async setPassword(password) {
+      if (String(password || '').length < 8) throw new Error('The password must be at least 8 characters');
+      try {
+        await call('/auth/v1/user', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, data: { must_set_password: false } }) });
+      } catch (e) {
+        if (isOffline(e)) throw new Error('Could not reach the server. Check the connection and try again.');
+        throw new Error(/different from the old/i.test(e.message) ? 'Choose a password different from the starting one' : e.message.replace(/^d+ /, ''));
+      }
+      session = { ...(await getSession()), mustSetPassword: false };
+      await kv.kvSet('session', session);
+    },
     async signedIn() { return !!(await getSession()); },
     async userId() { return (await getSession())?.user_id ?? null; },
     async email() { return (await getSession())?.email ?? ''; },
