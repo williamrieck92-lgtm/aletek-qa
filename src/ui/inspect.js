@@ -190,7 +190,7 @@ async function saveFinalLine(ctx, job, insp) {
   const result = insp.result === 'fail' ? 'fail' : 'pass';
   await ctx.repo.save({
     ...(prev || { id, kind: 'jobline', site: job.site, area: job.area, date: job.date, jobId: job.id, key: '7.5', stage: 7, values: {}, photos: [], note: '', rev: 0, deleted: false, history: [] }),
-    result, inspection: insp.id, by: ctx.prefs.inspector || ctx.user().name, at: t, deleted: false,
+    result, ...(result === 'fail' ? { failedAt: t } : {}), inspection: insp.id, by: ctx.prefs.inspector || ctx.user().name, at: t, deleted: false,
     rev: (prev?.rev || 0) + 1, updatedAt: t, updatedBy: ctx.user().id,
     history: [...(prev?.history || []), { at: t, by: ctx.user().name, what: `7.5 final inspection ${result === 'pass' ? 'Pass' : 'Fail'}` }],
   });

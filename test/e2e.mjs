@@ -309,6 +309,24 @@ await step('a template change applies to new jobs only', async () => {
   assert(/1.4/.test(await p.locator('[data-stage="1"]').textContent()), 'open job keeps 1.4');
 });
 
+await step('review: three photos chosen at once all stay, and P cannot clear a fail before its NCR is closed', async () => {
+  const p = A.page;
+  await p.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:E2E-WO4'));
+  await p.locator('[data-line="1.5"]').waitFor();
+  await p.locator('[data-line="1.5"] input[data-test=choose-photo]').setInputFiles([IMG, IMG, IMG]);
+  await p.waitForFunction(() => document.querySelectorAll('[data-line="1.5"] .thumb').length >= 3, null, { timeout: 8000 }).catch(() => {});
+  await p.waitForTimeout(800);
+  const n = await p.locator('[data-line="1.5"] .thumb').count();
+  assert(n === 3, 'expected 3 photos on 1.5, got ' + n);
+  await p.locator('[data-line="1.1"] [data-res=fail]').click();
+  await p.locator('.veil').getByRole('button', { name: 'Later' }).click();
+  await p.locator('[data-test=hold]').waitFor();
+  await p.locator('[data-line="1.1"] [data-res=pass]').click({ force: true }).catch(() => {});
+  await p.waitForTimeout(600);
+  assert(await p.locator('[data-test=hold]').count(), 'the hold must stay until the NCR is closed');
+  assert(!(await p.locator('[data-line="1.1"] [data-res=pass].on').count()), '1.1 must not turn Pass while its NCR is open');
+});
+
 await step('printing a released job shows every stage and both final signatures', async () => {
   const p = A.page;
   await p.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:E2E-WO3'));

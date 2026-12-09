@@ -16,7 +16,9 @@ export const lineId = (id, key) => `jobline:${id}:${key}`;
 export const filterId = (id, n) => `jobfilter:${id}:${n}`;
 export const signId = (id, stage, role) => `jobsign:${id}:${stage}:${role}`;
 export const ncrId = (id, key) => `jobncr:${id}:${key}`;
-export const FILTER_KEY = (n) => `F${n}`; // a failed filter row holds the job like a line
+export const FILTER_KEY = (n) => `F${n}`;
+/** A filter row's hold key: rows made since the review carry a unique key, older ones their number. */
+export const filterKey = (f) => FILTER_KEY(f.key ?? f.n); // a failed filter row holds the job like a line
 
 export function newJob({ site, area, wo, part = '', stk = '', drawing = '', drawingRev = '', qty = 1, openedBy = '', date, template }) {
   const t = nowISO();
@@ -65,14 +67,37 @@ export function lineCanPass(def, entry, job, today) {
 /** Keys of failed lines / filter rows whose NCR isn't closed after the fail. */
 export function unresolved(parts) {
   const out = [];
-  const check = (key, r) => {
-    if (r.result !== 'fail') return;
-    const n = parts.ncrs.get(key);
-    if (!n || !n.closedAt || !n.disposition || String(n.closedAt) < String(r.at)) out.push(key);
-  };
-  for (const [key, r] of parts.lines) check(key, r);
-  for (const f of parts.filters) check(FILTER_KEY(f.n), { result: f.flow, at: f.at });
+  for (const [key, r] of parts.lines) if (failTime(r) && ncrState(parts, key) !== 'closed') out.push(key);
+  for (const f of parts.filters) { const key = filterKey(f); if (failTime(f) && ncrState(parts, key) !== 'closed') out.push(key); }
   return out;
+}
+
+/** When the line / filter row last failed; a fail stays on record after the result is changed, until its NCR is closed. */
+function failTime(r) {
+  const failing = r.result === 'fail' || r.flow === 'fail';
+  return r.failedAt || (failing ? r.at : '') || '';
+}
+
+function failTimeOf(parts, key) {
+  if (key.startsWith('F')) { const f = parts.filters.find((x) => filterKey(x) === key); return f ? failTime(f) : ''; }
+  const l = parts.lines.get(key);
+  return l ? failTime(l) : '';
+}
+
+/** 'none' (no NCR, or only one closed before the latest fail), 'open', or 'closed' (with a disposition, after the latest fail). */
+export function ncrState(parts, key) {
+  const n = parts.ncrs.get(key);
+  if (!n || n.deleted) return 'none';
+  const failed = failTimeOf(parts, key);
+  if (n.closedAt && failed && String(n.closedAt) < String(failed)) return 'none';
+  return n.closedAt && n.disposition ? 'closed' : 'open';
+}
+
+/** A new filter row. Its id and key are unique, so rows added on two iPads offline both survive. */
+export function newFilter(job, filters, by) {
+  const n = Math.max(0, ...filters.map((f) => Number(f.n) || 0)) + 1;
+  const key = `${n}-${Math.random().toString(36).slice(2, 6)}`;
+  return { id: filterId(job.id, key), kind: 'jobfilter', site: job.site, area: job.area, date: job.date, jobId: job.id, n, key, type: '', serial: '', flow: '', by, at: '', rev: 0, deleted: false, history: [] };
 }
 
 const stageNA = (parts, n) => !!parts.signs.get(`${n}:na`);

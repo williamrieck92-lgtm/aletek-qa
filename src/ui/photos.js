@@ -11,7 +11,7 @@ export function photoButtons(ctx, onAdd, { label = 'photo' } = {}) {
       try {
         const p = await preparePhoto(f);
         await ctx.repo.putPhoto(p.key, p.blob);
-        onAdd({ key: p.key, thumb: p.thumb, takenAt: p.taken || new Date().toISOString() });
+        await onAdd({ key: p.key, thumb: p.thumb, takenAt: p.taken || new Date().toISOString() });
       } catch (e) { toast(e.message, 4000); }
     }
   };

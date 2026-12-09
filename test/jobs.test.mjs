@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FRM136_V1 } from '../src/lib/frm136.js';
-import { jobId, lineId, signId, ncrId, filterId, newJob, jobParts, lineCanPass, jobStatus, canVerify, stage7Auto, eolFor, jobFailures, jobSummaryRows } from '../src/lib/jobs.js';
+import { jobId, lineId, signId, ncrId, filterId, newJob, jobParts, lineCanPass, jobStatus, canVerify, stage7Auto, eolFor, jobFailures, jobSummaryRows, ncrState, newFilter, unresolved } from '../src/lib/jobs.js';
 
 const T = (m) => `2026-12-09T0${m}:00:00.000Z`; // times in order: T(1) < T(2) …
 const job0 = () => newJob({ site: 'BDB', area: 'fab', wo: 'WO123', part: 'P-1', stk: '125330', drawing: 'D-9', drawingRev: 'B', qty: 2, openedBy: 'Op One', date: '2026-12-09', template: FRM136_V1 });
@@ -180,4 +180,35 @@ test('jobFailures counts failed lines by stage and line within the date filter',
   assert.equal(r.total, 3);
   assert.equal(r.onHold, 1, 'the open 1.3 / 3.6 fails hold one job');
   assert.equal(r.jobs, 1);
+});
+
+test('review: a failed line set back to Pass stays on hold until its NCR is closed', () => {
+  const job = job0();
+  const flipped = line(job, '1.3', 'pass', { at: T(4), failedAt: T(3) });
+  assert.deepEqual(unresolved(jobParts([job, flipped], job.id)), ['1.3'], 'no NCR at all');
+  const ncr = { id: ncrId(job.id, '1.3'), kind: 'jobncr', jobId: job.id, key: '1.3', ncr: 'N1', disposition: 'rework', closedAt: '', deleted: false };
+  assert.deepEqual(unresolved(jobParts([job, flipped, ncr], job.id)), ['1.3'], 'NCR recorded, not closed');
+  assert.deepEqual(unresolved(jobParts([job, flipped, { ...ncr, closedAt: T(5), closedBy: 'QC Two' }], job.id)), []);
+  assert.equal(stage7Auto(jobParts([job, flipped, ncr], job.id))['7.4'], false);
+});
+
+test('review: a closure older than the latest fail counts as no NCR', () => {
+  const job = job0();
+  const ln = line(job, '1.3', 'fail', { at: T(5), failedAt: T(5) });
+  const ncr = { id: ncrId(job.id, '1.3'), kind: 'jobncr', jobId: job.id, key: '1.3', ncr: 'N1', disposition: 'rework', closedAt: T(3), deleted: false };
+  assert.equal(ncrState(jobParts([job, ln, ncr], job.id), '1.3'), 'none');
+  assert.equal(ncrState(jobParts([job, ln, { ...ncr, closedAt: '' }], job.id), '1.3'), 'open');
+  assert.equal(ncrState(jobParts([job, ln, { ...ncr, closedAt: T(6) }], job.id), '1.3'), 'closed');
+});
+
+test('review: filters added on two iPads offline get different ids; a serial edit keeps the fail time', () => {
+  const job = job0();
+  const a = newFilter(job, [], 'Op One'), b = newFilter(job, [], 'Lead Five');
+  assert.notEqual(a.id, b.id);
+  assert.notEqual(a.key, b.key);
+  const failed = { ...a, flow: 'fail', failedAt: T(3), at: T(3) };
+  const ncr = { id: ncrId(job.id, 'F' + a.key), kind: 'jobncr', jobId: job.id, key: 'F' + a.key, ncr: 'N2', disposition: 'rework', closedAt: T(4), deleted: false };
+  const edited = { ...failed, serial: 'S-9', flow: 'pass', at: T(5) };
+  assert.deepEqual(unresolved(jobParts([job, edited, ncr], job.id)), []);
+  assert.deepEqual(unresolved(jobParts([job, { ...failed, flow: 'pass' }], job.id)), ['F' + a.key]);
 });

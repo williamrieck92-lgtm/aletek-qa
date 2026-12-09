@@ -66,9 +66,11 @@ export function createSync({ repo, api, pageSize = 1000, batch = 25 }) {
           await repo.kvSet('uploaded_photos', [...uploaded]);
         }
         // job lines record the upload on the record itself, so every device can tell the photo is safe in the cloud
-        if (rec.kind === 'jobline' && (rec.photos || []).some((p) => !p.uploadedAt && uploaded.has(p.key))) {
-          const t = new Date().toISOString();
-          await repo.save({ ...rec, photos: rec.photos.map((p) => (!p.uploadedAt && uploaded.has(p.key) ? { ...p, uploadedAt: t } : p)), rev: (rec.rev || 0) + 1, updatedAt: t });
+        // (re-read first: the person may have changed the line while its photo uploaded)
+        const cur = rec.kind === 'jobline' ? await repo.get(rec.id) : null;
+        if (cur && (cur.photos || []).some((p) => !p.uploadedAt && uploaded.has(p.key))) {
+          const t = new Date(Math.max(Date.now(), Date.parse(cur.updatedAt) + 1 || 0)).toISOString();
+          await repo.save({ ...cur, photos: cur.photos.map((p) => (!p.uploadedAt && uploaded.has(p.key) ? { ...p, uploadedAt: t } : p)), rev: (cur.rev || 0) + 1, updatedAt: t });
           marked = true;
         }
       }

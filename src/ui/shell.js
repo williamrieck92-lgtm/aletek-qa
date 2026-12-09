@@ -47,7 +47,9 @@ export function mountShell(root, ctx) {
   window.addEventListener('prefs-changed', () => { paintHeader(); route(); });
   // keep read-only screens current as other devices' inspections arrive (never redraw a half-filled inspection)
   let t;
-  window.addEventListener('records-changed', () => { if (current === 'register' || current === 'reports' || current === 'jobs' || (current === 'job' && !document.querySelector('.veil') && !main.contains(document.activeElement))) { clearTimeout(t); t = setTimeout(route, 400); } });
+  // (checked again when the timer fires: a sheet opened or typing started in the meantime must not be wiped)
+  const quiet = () => current === 'register' || current === 'reports' || current === 'jobs' || (current === 'job' && !document.querySelector('.veil') && !main.contains(document.activeElement));
+  window.addEventListener('records-changed', () => { if (quiet()) { clearTimeout(t); t = setTimeout(() => { if (quiet()) route(); }, 400); } });
   window.addEventListener('resize', () => document.documentElement.style.setProperty('--toph', header.offsetHeight + 'px'));
   paintHeader();
   route();

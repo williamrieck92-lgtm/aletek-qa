@@ -1,7 +1,7 @@
 // One in-process job (FRM-136): header, the stages with their hold points, NCR holds.
 // Only the current stage can be worked; earlier stages are read-only with their signatures, later ones locked.
 import { h, clear, fmtDate, toast, sheet, field, selectEl, promptBox } from './dom.js';
-import { jobParts, jobStatus, lineCanPass, canVerify, stageComplete, unresolved, activeLines, stage7Auto, lineId, filterId, signId, ncrId, FILTER_KEY } from '../lib/jobs.js';
+import { jobParts, jobStatus, lineCanPass, canVerify, stageComplete, unresolved, activeLines, stage7Auto, lineId, signId, ncrId, filterKey, ncrState, newFilter } from '../lib/jobs.js';
 import { todayISO } from '../lib/dates.js';
 import { hasRole } from '../lib/pins.js';
 import { STATE_LABEL, stageLabel } from './jobs.js';
@@ -19,11 +19,14 @@ const stamp = (ctx, rec, what) => {
 const base = (job, kind) => ({ kind, site: job.site, area: job.area, date: job.date, jobId: job.id, rev: 0, deleted: false, history: [] });
 
 export async function renderJob(main, ctx, id) {
+  // a slower, older render must never paint over a newer one
+  const seq = (ctx.jobRenderSeq = (ctx.jobRenderSeq || 0) + 1);
   const parts = jobParts(await ctx.records(), id);
   const { job } = parts;
   if (!job) { clear(main, h('div', { class: 'card' }, 'Job not found. ', h('a', { href: '#jobs' }, 'Back to jobs'))); return; }
   const status = jobStatus(parts);
   const settings = await ctx.settingsFor(job.site, job.area);
+  if (seq !== ctx.jobRenderSeq) return;
   const today = todayISO();
   const me = () => ctx.prefs.inspector || ctx.user().name;
   const open = unresolved(parts);
@@ -32,13 +35,15 @@ export async function renderJob(main, ctx, id) {
   const drafts = ((ctx.jobDrafts ??= {})[id] ??= {});
 
   // ---- saving
+  // patch: an object, or a function of the newest stored copy (saves never start from what the screen showed)
   async function saveLine(def, patch, what) {
-    const prev = parts.lines.get(def.key) || { ...base(job, 'jobline'), id: lineId(job.id, def.key), key: def.key, stage: Number(def.key.split('.')[0]), result: '', values: {}, photos: [], note: '' };
-    await ctx.repo.save(stamp(ctx, { ...prev, ...patch }, what));
+    const prev = (await ctx.repo.get(lineId(job.id, def.key))) || { ...base(job, 'jobline'), id: lineId(job.id, def.key), key: def.key, stage: Number(def.key.split('.')[0]), result: '', values: {}, photos: [], note: '' };
+    await ctx.repo.save(stamp(ctx, { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }, what));
   }
 
   async function setResult(def, res, row) {
     const prev = parts.lines.get(def.key);
+    if (res !== 'fail' && open.includes(def.key)) return toast(`${def.key} is on hold: its NCR must be closed first`, 3500);
     const values = Object.fromEntries([...row.querySelectorAll('[data-measure]')].map((el) => [el.dataset.measure, el.value.trim()]));
     const entry = { ...(prev || {}), values };
     let note = prev?.note || '';
@@ -49,14 +54,15 @@ export async function renderJob(main, ctx, id) {
       note = r;
     }
     for (const k of Object.keys(values)) delete drafts[`${def.key}:${k}`];
-    await saveLine(def, { result: res, values, note, by: me(), at: new Date().toISOString() }, `${def.key} ${RES_LABEL[res]}${prev?.result && prev.result !== res ? ` (was ${RES_LABEL[prev.result]})` : ''}`);
+    const at = new Date().toISOString();
+    await saveLine(def, { result: res, values, note, by: me(), at, ...(res === 'fail' ? { failedAt: at } : {}) }, `${def.key} ${RES_LABEL[res]}${prev?.result && prev.result !== res ? ` (was ${RES_LABEL[prev.result]})` : ''}`);
     if (res === 'fail') await ncrSheet(def.key, def.text);
     redraw();
   }
 
   async function ncrSheet(key, text) {
     const prev = parts.ncrs.get(key);
-    const reopened = prev?.closedAt; // a new fail after a closed NCR starts a fresh one
+    const reopened = prev?.closedAt; // a new fail after a closed NCR starts a fresh one (only 'none'/'open' NCRs reach here)
     const ncr = h('input', { value: reopened ? '' : prev?.ncr || '', autocapitalize: 'characters' });
     const desc = h('textarea', { value: reopened ? '' : prev?.description || '' });
     const disp = selectEl(DISPOSITIONS, reopened ? '' : prev?.disposition || '');
@@ -76,10 +82,12 @@ export async function renderJob(main, ctx, id) {
 
   async function closeNcr(key) {
     const n = parts.ncrs.get(key);
-    if (!n?.disposition) { await ncrSheet(key, key); return redraw(); }
+    // no NCR, or only one closed before the latest fail: a new NCR number and disposition first
+    if (ncrState(parts, key) === 'none' || !n?.disposition) { await ncrSheet(key, key); return redraw(); }
     const s = await signSheet(ctx, { title: `Close NCR ${n.ncr} (${key})`, role: 'qc' });
     if (!s) return;
-    await ctx.repo.save(stamp(ctx, { ...n, closedBy: s.name, closedAt: new Date().toISOString() }, `NCR ${n.ncr} closed (${n.disposition}) by ${s.name}`));
+    const cur = (await ctx.repo.get(n.id)) || n;
+    await ctx.repo.save(stamp(ctx, { ...cur, closedBy: s.name, closedAt: new Date().toISOString() }, `NCR ${n.ncr} closed (${n.disposition}) by ${s.name}`));
     redraw();
   }
 
@@ -99,13 +107,14 @@ export async function renderJob(main, ctx, id) {
     const why = await promptBox(`Reopen stage ${n}`, 'Reason', { ok: 'Reopen' });
     if (!why) return;
     for (const [k, r] of parts.signs) if (Number(k.split(':')[0]) >= n) await ctx.repo.save(stamp(ctx, { ...r, deleted: true }, `Cleared: stage ${n} reopened by ${s.name}`));
-    await ctx.repo.save(stamp(ctx, job, `Stage ${n} reopened by ${s.name}: ${why}`));
+    await ctx.repo.save(stamp(ctx, (await ctx.repo.get(job.id)) || job, `Stage ${n} reopened by ${s.name}: ${why}`));
     redraw();
   }
 
   async function saveField(key, value) {
-    if ((job.fields?.[key] || '') === value) return;
-    await ctx.repo.save(stamp(ctx, { ...job, fields: { ...(job.fields || {}), [key]: value } }, `${key} set to ${value}`));
+    const cur = (await ctx.repo.get(job.id)) || job;
+    if ((cur.fields?.[key] || '') === value) return;
+    await ctx.repo.save(stamp(ctx, { ...cur, fields: { ...(cur.fields || {}), [key]: value } }, `${key} set to ${value}`));
   }
 
   // ---- drawing
@@ -120,9 +129,10 @@ export async function renderJob(main, ctx, id) {
     const measures = (def.measures || []).map((m) => field(`${m.label}${m.unit ? ` (${m.unit})` : ''}`, h('input', {
       'data-measure': m.key, value: drafts[`${def.key}:${m.key}`] ?? e?.values?.[m.key] ?? '',
       oninput: (ev) => { drafts[`${def.key}:${m.key}`] = ev.target.value; }, inputmode: m.text ? 'text' : 'decimal', disabled: !editable, style: { maxWidth: '160px' },
-      onchange: (ev) => { if (e) saveLine(def, { values: { ...(e.values || {}), [m.key]: ev.target.value.trim() } }, `${def.key} ${m.label} ${ev.target.value.trim()}`); },
+      onchange: (ev) => { const v = ev.target.value.trim(); if (e) saveLine(def, (cur) => ({ values: { ...(cur.values || {}), [m.key]: v } }), `${def.key} ${m.label} ${v}`); },
     })));
-    const resBtn = (r) => h('button', { class: `rbtn ${r}${e?.result === r ? ' on' : ''}`, 'data-res': r, disabled: !editable, 'aria-pressed': String(e?.result === r), onclick: () => setResult(def, r, row) }, { pass: 'P', fail: 'F', na: 'NA' }[r]);
+    const held = open.includes(def.key);
+    const resBtn = (r) => h('button', { class: `rbtn ${r}${e?.result === r ? ' on' : ''}`, 'data-res': r, disabled: !editable || (held && r !== 'fail'), title: held && r !== 'fail' ? 'Close the NCR first' : '', 'aria-pressed': String(e?.result === r), onclick: () => setResult(def, r, row) }, { pass: 'P', fail: 'F', na: 'NA' }[r]);
     const photos = e?.photos || [];
     clear(row,
       h('div', { class: 'jl-text' }, h('b', {}, `${def.key} `), def.text, def.photo ? h('span', { class: 'tag' }, '📷 photo') : null,
@@ -130,18 +140,21 @@ export async function renderJob(main, ctx, id) {
         e?.result ? h('div', { class: 'mut small' }, `${RES_LABEL[e.result]} · ${e.by} · ${when(e.at)}${e.note ? ` · ${e.note}` : ''}`) : null),
       measures.length ? h('div', { class: 'row jl-measures' }, measures) : null,
       h('div', { class: 'btns jl-act' }, ['pass', 'fail', 'na'].map(resBtn),
-        editable ? photoButtons(ctx, async (p) => { await saveLine(def, { photos: [...photos, p] }, `${def.key} photo added`); redraw(); }, { label: 'photo' }) : null),
-      photos.length ? thumbStrip(photos, { onOpen: (p) => openPhoto(ctx, e, p.key), onRemove: editable ? async (p) => { await saveLine(def, { photos: photos.filter((x) => x.key !== p.key) }, `${def.key} photo removed`); redraw(); } : null }) : null);
+        editable ? photoButtons(ctx, async (p) => { await saveLine(def, (cur) => ({ photos: [...(cur.photos || []), p] }), `${def.key} photo added`); redraw(); }, { label: 'photo' }) : null),
+      photos.length ? thumbStrip(photos, { onOpen: (p) => openPhoto(ctx, e, p.key), onRemove: editable ? async (p) => { await saveLine(def, (cur) => ({ photos: (cur.photos || []).filter((x) => x.key !== p.key) }), `${def.key} photo removed`); redraw(); } : null }) : null);
     return row;
   }
 
   function filterTable(editable) {
-    const rows = parts.filters.length ? parts.filters : [];
-    const n = rows.length + 1;
+    const rows = parts.filters;
+    // who / when follow the flow check only, so fixing a serial typo doesn't re-open a closed NCR
     const saveRow = async (r, patch) => {
-      const rec = { ...(r || { ...base(job, 'jobfilter'), id: filterId(job.id, patch.n), n: patch.n, type: '', serial: '', flow: '' }), ...patch, by: me(), at: new Date().toISOString() };
+      const cur = r ? (await ctx.repo.get(r.id)) || r : newFilter(job, rows, me());
+      if ('flow' in patch && patch.flow !== 'fail' && open.includes(filterKey(cur))) { toast(`Filter ${cur.n} is on hold: its NCR must be closed first`, 3500); return redraw(); }
+      const at = new Date().toISOString();
+      const rec = { ...cur, ...patch, ...('flow' in patch ? { by: me(), at, ...(patch.flow === 'fail' ? { failedAt: at } : {}) } : {}) };
       await ctx.repo.save(stamp(ctx, rec, `Filter ${rec.n}: ${rec.type} ${rec.serial} ${rec.flow ? RES_LABEL[rec.flow] : ''}`));
-      if (patch.flow === 'fail') await ncrSheet(FILTER_KEY(rec.n), `Filter ${rec.n} flow direction`);
+      if (patch.flow === 'fail') await ncrSheet(filterKey(rec), `Filter ${rec.n} flow direction`);
       redraw();
     };
     return h('div', { class: 'tablewrap' }, h('table', {},
@@ -152,7 +165,7 @@ export async function renderJob(main, ctx, id) {
         h('td', {}, h('input', { value: r.serial, disabled: !editable, 'aria-label': `Filter ${r.n} serial no.`, onchange: (e) => saveRow(r, { serial: e.target.value.trim() }) })),
         h('td', {}, selectEl([['', '—'], ['pass', 'P'], ['fail', 'F'], ['na', 'NA']], r.flow, { disabled: !editable, 'aria-label': `Filter ${r.n} flow`, onchange: (e) => saveRow(r, { flow: e.target.value }) })),
         h('td', { class: 'mut small' }, r.by ? `${r.by} ${when(r.at)}` : ''))))),
-    editable ? h('button', { class: 'btn', style: { marginTop: '6px' }, onclick: () => saveRow(null, { n }) }, '+ Add filter') : null);
+    editable ? h('button', { class: 'btn', style: { marginTop: '6px' }, onclick: () => saveRow(null, {}) }, '+ Add filter') : null);
   }
 
   function stageCard(st) {
@@ -221,9 +234,10 @@ export async function renderJob(main, ctx, id) {
   const holdBanner = open.length ? h('div', { class: 'card holdbar', 'data-test': 'hold' },
     h('b', {}, 'ON HOLD – '), 'the unit does not move until each NCR below is closed.',
     open.map((k) => {
-      const n = parts.ncrs.get(k);
+      const n = ncrState(parts, k) === 'none' ? null : parts.ncrs.get(k);
+      const label = k.startsWith('F') ? `Filter ${parts.filters.find((f) => filterKey(f) === k)?.n ?? k.slice(1)}` : k;
       return h('div', { class: 'btns', style: { marginTop: '8px' } },
-        h('span', {}, h('b', {}, k.startsWith('F') ? `Filter ${k.slice(1)}` : k), n ? ` · NCR ${n.ncr}${n.disposition ? ` · ${n.disposition}` : ' · no disposition yet'}` : ' · no NCR recorded'),
+        h('span', {}, h('b', {}, label), n ? ` · NCR ${n.ncr}${n.disposition ? ` · ${n.disposition}` : ' · no disposition yet'}` : ' · no NCR recorded'),
         n ? h('button', { class: 'btn dark', 'data-test': `close-ncr-${k}`, onclick: () => closeNcr(k) }, n.disposition ? 'Close NCR' : 'Add disposition')
           : h('button', { class: 'btn dark', onclick: async () => { await ncrSheet(k, k); redraw(); } }, 'Record NCR'));
     })) : null;

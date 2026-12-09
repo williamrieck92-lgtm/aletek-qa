@@ -248,3 +248,22 @@ test("a job line's photo is marked uploaded on the record after it uploads", asy
   await a.sync.syncNow();
   assert.equal((await a.repo.get(line.id)).rev, before, 'no extra edits once marked');
 });
+
+test('review: marking a job photo uploaded keeps an edit made while it uploaded', async () => {
+  const a = await device();
+  const t = new Date().toISOString();
+  const line = { id: 'jobline:job:BDB:W8:1.5', kind: 'jobline', site: 'BDB', area: 'fab', date: '2026-12-09', jobId: 'job:BDB:W8', key: '1.5', stage: 1, result: '', values: {}, photos: [{ key: 'jl-8.jpg', thumb: 'data:x', takenAt: t }], by: '', at: '', rev: 1, updatedAt: t, deleted: false, history: [] };
+  await a.repo.putPhoto('jl-8.jpg', new Blob([new Uint8Array([8])], { type: 'image/jpeg' }));
+  await a.repo.save(line);
+  const getPhoto = a.repo.getPhoto.bind(a.repo);
+  a.repo.getPhoto = async (k) => { // the operator taps Pass while the photo is on its way up
+    const cur = await a.repo.get(line.id);
+    await a.repo.save({ ...cur, result: 'pass', by: 'Op One', rev: cur.rev + 1, updatedAt: new Date(Date.now() + 5).toISOString() });
+    a.repo.getPhoto = getPhoto;
+    return getPhoto(k);
+  };
+  await a.sync.syncNow();
+  const got = await a.repo.get(line.id);
+  assert.equal(got.result, 'pass', 'the Pass survives');
+  assert.ok(got.photos[0].uploadedAt);
+});
