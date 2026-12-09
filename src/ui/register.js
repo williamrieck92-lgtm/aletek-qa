@@ -36,6 +36,9 @@ export async function renderRegister(main, ctx) {
 }
 
 async function detail(ctx, r) {
+  const all = (await ctx.records()).filter((x) => x.kind === 'inspection' && !x.deleted);
+  const first = r.recheckOf ? all.find((x) => x.id === r.recheckOf) || null : r;
+  const log = first ? [first, ...all.filter((x) => x.recheckOf === first.id).sort((a, b) => String(a.createdAt || a.date).localeCompare(String(b.createdAt || b.date)))] : [r];
   const checks = Object.entries(r.checks || {});
   const lbl = (k) => r.checkInfo?.[k]?.label || k;
   const content = h('div', {},
@@ -45,12 +48,11 @@ async function detail(ctx, r) {
       ['Person responsible', r.operator], ['Inspector', r.inspector], ['Notes', r.notes],
     ].filter(([, v]) => v).map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))),
     checks.length && !r.countedInTally ? h('p', {}, h('b', {}, 'Checks: '), checks.map(([k, v]) => h('span', { class: 'tag', style: v === 'fail' ? { background: 'var(--failbg)', color: 'var(--fail)', fontWeight: 700 } : {} }, `${v === 'pass' ? '✓' : v === 'fail' ? '✗' : '–'} ${lbl(k)}`))) : null,
-    r.failures.map((f) => h('div', { class: 'failpanel' },
-      h('h3', {}, `✗ ${f.mode || 'No failure mode'}${f.minor ? ' – ' + f.minor : ''}`),
-      h('p', { style: { margin: '4px 0' } }, [f.check ? `Check: ${lbl(f.check)}` : '', f.person ? `Person: ${f.person}` : '', f.ncr ? `NCR: ${f.ncr}` : ''].filter(Boolean).join(' · ')),
-      f.note ? h('p', { style: { margin: '4px 0' } }, f.note) : null,
-      thumbStrip((r.photos || []).filter((p) => p.failureId === f.id), { onOpen: (p) => openPhoto(ctx, r, p.key) }))),
-    (r.photos || []).some((p) => !p.failureId) ? h('div', {}, h('h3', {}, 'Photos of the part'), thumbStrip(r.photos.filter((p) => !p.failureId), { onOpen: (p) => openPhoto(ctx, r, p.key) })) : null,
+    // one log for the part: the first inspection with its fault photos, then each re-check after rework with its photos
+    log.length > 1 ? h('div', {}, h('h2', { style: { margin: '14px 0 6px' } }, 'Part log'), log.map((x) => h('div', {
+      class: 'card', 'data-test': x.firstTime ? 'linked-failure' : 'linked-rework', style: { padding: '10px 12px', marginBottom: '8px', outline: x.id === r.id ? '2px solid var(--line)' : '' } },
+      h('h3', { style: { margin: '0 0 6px' } }, `${x.firstTime ? 'First inspection' : 'Re-check after rework'} – ${x.result === 'pass' ? 'Pass' : 'Fail'}`, h('span', { class: 'mut small' }, `  ${fmtDate(x.date)} · ${x.inspector || ''}`)),
+      failureBlocks(ctx, x), partPhotos(ctx, x)))) : h('div', {}, failureBlocks(ctx, r), partPhotos(ctx, r)),
     r.history?.length ? h('details', { style: { marginTop: '10px' } }, h('summary', {}, `History (${r.history.length})`),
       h('ul', { class: 'small' }, r.history.map((x) => h('li', {}, `${new Date(x.at).toLocaleString()} – ${x.by}: ${x.what}${x.other ? ` (the other version had notes "${x.other.notes || ''}", result ${x.other.result})` : ''}`)))) : null);
   const d = sheet(`Part ${r.part}`, content, {
@@ -67,4 +69,18 @@ async function detail(ctx, r) {
       } }, 'Edit'),
     ],
   });
+}
+
+function failureBlocks(ctx, r) {
+  const lbl = (k) => r.checkInfo?.[k]?.label || k;
+  return r.failures.map((f) => h('div', { class: 'failpanel' },
+    h('h3', {}, `✗ ${f.mode || 'No failure mode'}${f.minor ? ' – ' + f.minor : ''}`),
+    h('p', { style: { margin: '4px 0' } }, [f.check ? `Check: ${lbl(f.check)}` : '', f.person ? `Person: ${f.person}` : '', f.ncr ? `NCR: ${f.ncr}` : ''].filter(Boolean).join(' · ')),
+    f.note ? h('p', { style: { margin: '4px 0' } }, f.note) : null,
+    thumbStrip((r.photos || []).filter((p) => p.failureId === f.id), { onOpen: (p) => openPhoto(ctx, r, p.key) })));
+}
+
+function partPhotos(ctx, r) {
+  const ph = (r.photos || []).filter((p) => !p.failureId);
+  return ph.length ? h('div', {}, h('h3', {}, r.firstTime ? 'Photos of the part' : 'Photos after rework'), thumbStrip(ph, { onOpen: (p) => openPhoto(ctx, r, p.key) })) : null;
 }

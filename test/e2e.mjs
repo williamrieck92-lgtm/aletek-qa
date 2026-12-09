@@ -130,6 +130,15 @@ await step('a failure needs its photo, a re-check needs a photo of the reworked 
   await p.locator('[data-test=save]').click();
   await p.locator('.toast', { hasText: 're-checked, so its first-time failure stays' }).waitFor();
   await syncNow(p);
+  // the Register shows the fault photo and the rework photo together, from either record
+  await p.goto(APP + '#register');
+  await p.locator('tbody tr', { hasText: 'RC-1' }).filter({ hasText: 'Re-check' }).click();
+  await p.locator('.dlg [data-test=linked-failure] .thumb').first().waitFor({ timeout: 5000 });
+  assert(await p.locator('.dlg [data-test=linked-failure]', { hasText: 'Threads' }).count() || await p.locator('.dlg [data-test=linked-failure] h3').count(), 'the original failure is shown');
+  await p.locator('.dlg').getByRole('button', { name: 'Close' }).click();
+  await p.locator('tbody tr', { hasText: 'RC-1' }).filter({ hasNotText: 'Re-check' }).click();
+  await p.locator('.dlg [data-test=linked-rework] .thumb').first().waitFor({ timeout: 5000 });
+  await p.locator('.dlg').getByRole('button', { name: 'Close' }).click();
 });
 
 await step('offline: saves wait, the app reopens with no signal, then each uploads once', async () => {
