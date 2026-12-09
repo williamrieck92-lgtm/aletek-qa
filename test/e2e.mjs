@@ -133,10 +133,220 @@ await step('a Settings change made on a page opened before another device change
   assert(s.find((c) => c.key === first.key).active === false, "A's change was lost");
 });
 
+async function toFab(page) {
+  await page.goto(APP + '#jobs');
+  if (await page.getByRole('button', { name: 'Fabrication', exact: true }).getAttribute('aria-pressed') !== 'true') await page.getByRole('button', { name: 'Fabrication', exact: true }).click();
+  await page.locator('nav.tabs a', { hasText: 'Jobs' }).click();
+}
+
+async function newJob(page, wo, { part = 'P-100', stk = '125400' } = {}) {
+  await toFab(page);
+  await page.getByRole('button', { name: '+ New job' }).click();
+  await page.getByLabel('Work order no.').fill(wo);
+  if (await page.getByLabel('Part no.').isEditable()) {
+    await page.getByLabel('Part no.').fill(part);
+    await page.getByLabel('STK no.').fill(stk);
+    await page.getByLabel('Drawing no.').fill('DWG-1');
+    await page.getByLabel('Drawing rev').fill('B');
+  }
+  await page.getByRole('button', { name: 'Open job' }).click();
+  await page.locator('[data-test=job-head]').waitFor();
+}
+
+await step('a new job opens at stage 1 and the same WO opens the same job', async () => {
+  await newJob(A.page, 'E2E-WO1');
+  assert(/E2E-WO1/.test(await A.page.locator('[data-test=job-head]').textContent()), 'job header');
+  await newJob(A.page, 'e2e-wo1 ');
+  const jobs = await A.page.evaluate(async () => (await window.__qa.repo.all()).filter((r) => r.kind === 'job').length);
+  assert(jobs === 1, `${jobs} job records: ${await A.page.evaluate(async () => (await window.__qa.repo.all()).filter((r) => r.kind === 'job').map((r) => r.id).join(','))}`);
+  await A.page.goto(APP + '#jobs');
+  const row = A.page.locator('tbody tr', { hasText: 'E2E-WO1' });
+  await row.waitFor();
+  const text = await row.textContent();
+  assert(/Stage 1 – Processing/.test(text) && /In progress/.test(text), 'list row: ' + text);
+});
+
+async function addPeople(page) {
+  await page.evaluate(async () => {
+    const q = window.__qa; const s = await q.settingsFor('BDB', 'fab');
+    const want = [{ name: 'Op One', roles: ['verifier'] }, { name: 'QC Two', roles: ['verifier', 'qc'] }, { name: 'Sup Four', roles: ['supervisor'] }, { name: 'Lead Five', roles: ['verifier'] }];
+    const people = [...s.people.filter((p) => !want.some((w) => w.name === p.name)), ...want];
+    await q.saveSettings({ ...s, people }, 'test people');
+  });
+}
+
+const PINS = { 'Op One': '1111', 'QC Two': '2222', 'Sup Four': '4444', 'Lead Five': '5555' };
+async function signAs(page, button, name, { expectError } = {}) {
+  await page.locator(button).click();
+  const dlg = page.locator('.dlg').last();
+  await dlg.getByLabel('Name').selectOption(name);
+  await dlg.getByLabel('PIN', { exact: true }).fill(PINS[name]);
+  if (await dlg.getByLabel('PIN again').isVisible()) await dlg.getByLabel('PIN again').fill(PINS[name]);
+  await dlg.locator('[data-test=sign-ok]').click();
+  if (expectError) {
+    await dlg.locator('[role=alert]', { hasText: expectError }).waitFor({ timeout: 3000 });
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+  } else await dlg.waitFor({ state: 'detached', timeout: 5000 });
+}
+
+async function setLine(page, key, res, values = {}, wait = true) {
+  const row = page.locator(`[data-line="${key}"]`);
+  for (const [k, v] of Object.entries(values)) await row.locator(`[data-measure="${k}"]`).fill(v);
+  await row.locator(`[data-res=${res}]`).click();
+  if (wait) await page.locator(`[data-line="${key}"] [data-res=${res}].on`).waitFor({ timeout: 5000 });
+}
+
+await step('stage 1: lines need their values and photo, then Completed by and Verified release stage 2', async () => {
+  await addPeople(A.page);
+  await newJob(A.page, 'E2E-WO2');
+  const p = A.page;
+  assert(/Locked until hold point 1 is released/.test(await p.locator('[data-stage="2"]').textContent()), 'stage 2 should be locked');
+  await setLine(p, '1.3', 'pass', {}, false);
+  await p.locator('.toast', { hasText: 'Key dimension' }).waitFor();
+  assert(!(await p.locator('[data-line="1.3"] [data-res=pass].on').count()), '1.3 passed without its value');
+  await setLine(p, '1.1', 'pass');
+  await setLine(p, '1.2', 'pass', { heat: 'H-778' });
+  await setLine(p, '1.3', 'pass', { dim: '412.5' });
+  await setLine(p, '1.4', 'pass');
+  await p.locator('[data-line="1.5"] input[data-test=choose-photo]').setInputFiles(IMG);
+  await p.locator('[data-line="1.5"] .thumb').waitFor();
+  await setLine(p, '1.5', 'pass');
+  await setLine(p, '1.6', 'pass');
+  await signAs(p, '[data-test=sign-done-1]', 'Op One');
+  await signAs(p, '[data-test=sign-verified-1]', 'Op One', { expectError: 'must not be the person who did the work' });
+  await signAs(p, '[data-test=sign-verified-1]', 'QC Two');
+  await p.locator('[data-stage="2"] [data-test=stage-open]').waitFor();
+  assert(/Stage 2/.test(await p.locator('[data-test=job-head]').textContent()), 'header shows stage 2');
+});
+
+await step('a fail holds the job until its NCR is closed', async () => {
+  const p = A.page;
+  await signAs(p, '[data-test=sign-na-2]', 'Op One');
+  await p.locator('[data-stage="3"] [data-test=stage-open]').waitFor();
+  await setLine(p, '3.5', 'fail', {}, false);
+  const dlg = p.locator('.dlg').last();
+  await dlg.getByLabel('NCR no.').fill('NCR-1001');
+  await dlg.getByLabel('Description').fill('Diameter 6 mm under');
+  await dlg.getByLabel('Disposition').selectOption('rework');
+  await dlg.getByRole('button', { name: 'Save' }).click();
+  await p.locator('[data-test=hold]').waitFor();
+  assert(await p.locator('[data-test=sign-done-3]').isDisabled(), 'Completed by should be disabled while on hold');
+  await signAs(p, '[data-test="close-ncr-3.5"]', 'QC Two');
+  await setLine(p, '3.5', 'pass', { dia: '410' });
+  await p.locator('[data-test=hold]').waitFor({ state: 'detached', timeout: 5000 });
+  const hist = await p.evaluate(async () => (await window.__qa.repo.get('jobline:job:BDB:E2E-WO2:3.5')).history.map((x) => x.what).join('|'));
+  assert(/Fail/.test(hist), 'the earlier fail stays in the line history: ' + hist);
+});
+
+await step('two iPads on one job keep both lines', async () => {
+  await syncNow(A.page); await syncNow(B.page);
+  await B.page.keyboard.press('Escape'); // close the register detail left open by the first step
+  await B.page.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:E2E-WO2'));
+  await B.page.locator('[data-line="3.1"]').waitFor();
+  await setLine(A.page, '3.1', 'pass');
+  await setLine(B.page, '3.2', 'pass');
+  await syncNow(A.page); await syncNow(B.page); await syncNow(A.page);
+  const both = await A.page.evaluate(async () => Promise.all(['3.1', '3.2'].map(async (k) => (await window.__qa.repo.get('jobline:job:BDB:E2E-WO2:' + k))?.result)));
+  assert(both[0] === 'pass' && both[1] === 'pass', 'lines: ' + both.join(','));
+});
+
+// stages 1–6 done through the records (stage 2 not applicable), so stage 7 can be tested on its own
+async function seedToStage7(page, wo) {
+  await newJob(page, wo);
+  await page.evaluate(async (wo) => {
+    const q = window.__qa; const id = 'job:BDB:' + wo; const t = new Date().toISOString();
+    const job = await q.repo.get(id);
+    await q.repo.save({ ...job, fields: { welder: 'W-1', wps: 'WPS-9', torqueId: 'TW-3', calDue: '2099-01-01' }, rev: job.rev + 1, updatedAt: t });
+    const base = { site: 'BDB', area: 'fab', date: job.date, jobId: id, rev: 1, updatedAt: t, deleted: false, history: [] };
+    for (const st of job.template.stages.filter((s) => !s.final && s.n !== 2)) {
+      for (const l of st.lines) {
+        await q.repo.save({ ...base, id: 'jobline:' + id + ':' + l.key, kind: 'jobline', key: l.key, stage: st.n, result: 'pass', note: '', by: 'Op One', at: t,
+          values: Object.fromEntries((l.measures || []).map((m) => [m.key, m.text ? 'X1' : '10'])), photos: l.photo ? [{ key: 'seed-' + l.key, thumb: '', uploadedAt: t }] : [] });
+      }
+      for (const [role, name] of [['done', 'Op One'], ['verified', 'QC Two']]) await q.repo.save({ ...base, id: 'jobsign:' + id + ':' + st.n + ':' + role, kind: 'jobsign', stage: st.n, role, name, at: t });
+    }
+    await q.repo.save({ ...base, id: 'jobsign:' + id + ':2:na', kind: 'jobsign', stage: 2, role: 'na', name: 'Op One', at: t });
+  }, wo);
+  await page.goto(APP + '#jobs');
+  await page.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:' + wo));
+  await page.locator('[data-stage="7"] [data-test=stage-open]').waitFor();
+}
+
+await step('stage 7 runs the end-of-line check and final release needs QC and a supervisor', async () => {
+  const p = A.page;
+  await seedToStage7(p, 'E2E-WO3');
+  for (const k of ['7.1', '7.2', '7.3', '7.4']) assert(/Yes/.test(await p.locator(`[data-line="${k}"]`).textContent()), k + ' should be Yes');
+  await p.locator('[data-test=final-inspection]').click();
+  await p.locator('[data-test=save]').waitFor();
+  assert((await p.getByLabel('STK number').inputValue()) === '125400', 'STK prefilled');
+  assert((await p.getByLabel('Part number').inputValue()) === 'P-100', 'part prefilled');
+  await p.locator('[data-test=save]').click();
+  await p.locator('[data-test=job-head]').waitFor();
+  assert(/Pass/.test(await p.locator('[data-line="7.5"]').textContent()), '7.5 should show the final inspection passed');
+  const eol = await p.evaluate(async () => (await window.__qa.repo.all()).find((r) => r.kind === 'inspection' && r.jobId === 'job:BDB:E2E-WO3'));
+  assert(eol && eol.firstTime && eol.result === 'pass' && eol.area === 'fab', 'end-of-line inspection saved for the job');
+  await p.locator('[data-line="7.6"] [data-res=pass]').click();
+  await p.locator('[data-line="7.6"] [data-res=pass].on').waitFor();
+  await signAs(p, '[data-test=sign-final-qc]', 'QC Two');
+  await signAs(p, '[data-test=sign-final-sup]', 'Sup Four');
+  await p.locator('[data-test=job-head]', { hasText: 'Released for dispatch' }).waitFor();
+  await p.goto(APP + '#jobs');
+  await p.getByLabel('Status').selectOption('released');
+  assert(/E2E-WO3/.test(await p.locator('tbody').textContent()), 'released job in the list');
+});
+
+await step('a template change applies to new jobs only', async () => {
+  const p = A.page;
+  await p.goto(APP + '#settings');
+  await p.locator('summary', { hasText: 'Stage 1 – Processing' }).click();
+  await p.getByRole('button', { name: 'Turn off line 1.4' }).click();
+  await p.locator('.toast', { hasText: /^Saved$/ }).waitFor();
+  await newJob(p, 'E2E-WO4');
+  await p.locator('[data-line="1.1"]').waitFor();
+  assert(!(await p.locator('[data-line="1.4"]').count()), 'new job should not have 1.4');
+  await p.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:E2E-WO2'));
+  await p.locator('[data-stage="1"]').waitFor();
+  assert(/1.4/.test(await p.locator('[data-stage="1"]').textContent()), 'open job keeps 1.4');
+});
+
+await step('review: three photos chosen at once all stay, and P cannot clear a fail before its NCR is closed', async () => {
+  const p = A.page;
+  await p.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:E2E-WO4'));
+  await p.locator('[data-line="1.5"]').waitFor();
+  await p.locator('[data-line="1.5"] input[data-test=choose-photo]').setInputFiles([IMG, IMG, IMG]);
+  await p.waitForFunction(() => document.querySelectorAll('[data-line="1.5"] .thumb').length >= 3, null, { timeout: 8000 }).catch(() => {});
+  await p.waitForTimeout(800);
+  const n = await p.locator('[data-line="1.5"] .thumb').count();
+  assert(n === 3, 'expected 3 photos on 1.5, got ' + n);
+  await p.locator('[data-line="1.1"] [data-res=fail]').click();
+  await p.locator('.veil').getByRole('button', { name: 'Later' }).click();
+  await p.locator('[data-test=hold]').waitFor();
+  await p.locator('[data-line="1.1"] [data-res=pass]').click({ force: true }).catch(() => {});
+  await p.waitForTimeout(600);
+  assert(await p.locator('[data-test=hold]').count(), 'the hold must stay until the NCR is closed');
+  assert(!(await p.locator('[data-line="1.1"] [data-res=pass].on').count()), '1.1 must not turn Pass while its NCR is open');
+});
+
+await step('printing a released job shows every stage and both final signatures', async () => {
+  const p = A.page;
+  await p.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:E2E-WO3'));
+  await p.locator('[data-test=print-job]').click();
+  const text = await p.locator('.printview').textContent();
+  for (const want of ['FRM-136', 'Stage 1', 'Stage 6', 'Final inspection by (QC)', 'QC Two', 'Sup Four', 'WO E2E-WO3', 'Released for dispatch']) assert(text.includes(want), 'print is missing ' + want);
+  await p.locator('.printview').getByRole('button', { name: 'Close' }).click();
+});
+
+await step('Reports show in-process failures for Fabrication', async () => {
+  const p = A.page;
+  await p.goto(APP + '#reports');
+  await p.locator('[data-test=jobfail-stage]').waitFor();
+  assert(/Preparation/.test(await p.locator('[data-test=jobfail-stage]').textContent()), 'stage 3 failure (3.5 on E2E-WO2) should show');
+});
+
 await step('no sideways scrolling on any tab at iPad landscape and portrait', async () => {
   for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
     await A.page.setViewportSize(vp);
-    for (const tab of ['inspect', 'register', 'reports', 'settings']) {
+    for (const tab of ['inspect', 'jobs', 'job?id=job%3ABDB%3AE2E-WO2', 'register', 'reports', 'settings']) {
       await A.page.goto(APP + '#' + tab);
       await A.page.locator('main .card').first().waitFor();
       await A.page.waitForTimeout(300);

@@ -43,15 +43,19 @@ export function createSync({ repo, api, pageSize = 1000, batch = 25 }) {
         if (index.length < pageSize) break;
       }
       // push
-      const ids = await repo.outbox();
-      for (let i = 0; i < ids.length; i += batch) {
-        const recs = (await Promise.all(ids.slice(i, i + batch).map((id) => repo.get(id)))).filter(Boolean);
-        await api.upsert(recs.map(toRow));
-        await repo.markPushed(recs);
-        out.pushed += recs.length;
-      }
+      const push = async () => {
+        const ids = await repo.outbox();
+        for (let i = 0; i < ids.length; i += batch) {
+          const recs = (await Promise.all(ids.slice(i, i + batch).map((id) => repo.get(id)))).filter(Boolean);
+          await api.upsert(recs.map(toRow));
+          await repo.markPushed(recs);
+          out.pushed += recs.length;
+        }
+      };
+      await push();
       // photos
       const uploaded = new Set((await repo.kvGet('uploaded_photos')) || []);
+      let marked = false;
       for (const rec of await repo.all()) {
         for (const p of rec.photos || []) {
           if (uploaded.has(p.key)) continue;
@@ -61,7 +65,16 @@ export function createSync({ repo, api, pageSize = 1000, batch = 25 }) {
           uploaded.add(p.key); out.photos++;
           await repo.kvSet('uploaded_photos', [...uploaded]);
         }
+        // job lines record the upload on the record itself, so every device can tell the photo is safe in the cloud
+        // (re-read first: the person may have changed the line while its photo uploaded)
+        const cur = rec.kind === 'jobline' ? await repo.get(rec.id) : null;
+        if (cur && (cur.photos || []).some((p) => !p.uploadedAt && uploaded.has(p.key))) {
+          const t = new Date(Math.max(Date.now(), Date.parse(cur.updatedAt) + 1 || 0)).toISOString();
+          await repo.save({ ...cur, photos: cur.photos.map((p) => (!p.uploadedAt && uploaded.has(p.key) ? { ...p, uploadedAt: t } : p)), rev: (cur.rev || 0) + 1, updatedAt: t });
+          marked = true;
+        }
       }
+      if (marked) await push();
       emit({ state: 'idle', waiting: (await repo.outbox()).length, lastSync: new Date().toISOString(), message: '' });
     } catch (e) {
       const waiting = (await repo.outbox()).length;

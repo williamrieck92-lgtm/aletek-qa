@@ -6,6 +6,7 @@ import { createApi } from './sync/api.js';
 import { createSync } from './sync/engine.js';
 import { CLOUD } from './cloud-config.js';
 import { AREAS_BY_SITE, defaultSettings, settingsId } from './lib/defaults.js';
+import { FRM136_V1 } from './lib/frm136.js';
 import { mountShell } from './ui/shell.js';
 import { renderSignIn, pickInspector } from './ui/signin.js';
 
@@ -36,6 +37,10 @@ async function main() {
     async records() { return (cache ??= await repo.all()); },
     async settingsFor(site = ctx.prefs.site, area = ctx.prefs.area) {
       return (await repo.get(settingsId(site, area))) || defaultSettings(site, area);
+    },
+    // the in-process job template for a site+area: QC's edited copy, or FRM-136 V1
+    async jobTemplate(site = ctx.prefs.site, area = ctx.prefs.area) {
+      return (await repo.get(`jobtemplate:${site}:${area}`))?.template || FRM136_V1;
     },
     async saveSettings(s, what) {
       const t = new Date().toISOString();
