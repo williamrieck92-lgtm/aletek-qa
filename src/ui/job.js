@@ -1,7 +1,7 @@
 // One in-process job (FRM-136): header, the stages with their hold points, NCR holds.
 // Only the current stage can be worked; earlier stages are read-only with their signatures, later ones locked.
 import { h, clear, fmtDate, toast, sheet, field, selectEl, promptBox } from './dom.js';
-import { jobParts, jobStatus, lineCanPass, canVerify, stageComplete, unresolved, activeLines, stage7Auto, lineId, signId, ncrId, filterKey, ncrState, newFilter } from '../lib/jobs.js';
+import { jobNo, jobParts, jobStatus, lineCanPass, canVerify, stageComplete, unresolved, activeLines, stage7Auto, lineId, signId, ncrId, filterKey, ncrState, newFilter } from '../lib/jobs.js';
 import { todayISO } from '../lib/dates.js';
 import { hasRole } from '../lib/pins.js';
 import { STATE_LABEL, stageLabel } from './jobs.js';
@@ -244,11 +244,11 @@ export async function renderJob(main, ctx, id) {
 
   clear(main,
     h('div', { class: 'card', 'data-test': 'job-head' },
-      h('div', { class: 'btns' }, h('h2', { style: { margin: 0 } }, `WO ${job.wo}`),
+      h('div', { class: 'btns' }, h('h2', { style: { margin: 0 } }, `STK ${jobNo(job)}`),
         h('span', { class: `res ${status.state === 'on-hold' ? 'fail' : status.state === 'released' ? 'pass' : 're'}` }, STATE_LABEL[status.state]),
         h('button', { class: 'btn right', 'data-test': 'print-job', onclick: () => openJobPrint(ctx, parts) }, '🖨 Print record'),
         h('a', { href: '#jobs' }, '← All jobs')),
-      h('p', { class: 'mut', style: { margin: '6px 0 0' } }, [job.part && `Part ${job.part}`, job.stk && `STK ${job.stk}`, job.drawing && `Drawing ${job.drawing}${job.drawingRev ? ` rev ${job.drawingRev}` : ''}`, `Qty ${job.qty}`, `Opened ${fmtDate(job.date)}${job.openedBy ? ` by ${job.openedBy}` : ''}`].filter(Boolean).join(' · ')),
+      h('p', { class: 'mut', style: { margin: '6px 0 0' } }, [job.part && `Part ${job.part}`, job.drawing && `Drawing ${job.drawing}${job.drawingRev ? ` rev ${job.drawingRev}` : ''}`, `Qty ${job.qty}`, `Opened ${fmtDate(job.date)}${job.openedBy ? ` by ${job.openedBy}` : ''}`].filter(Boolean).join(' · ')),
       h('p', { style: { margin: '6px 0 0', fontWeight: 600 } }, status.state === 'released' ? 'Released for dispatch' : stageLabel(job, status.stage))),
     holdBanner,
     job.template.stages.map(stageCard));

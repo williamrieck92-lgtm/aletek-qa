@@ -1,6 +1,6 @@
 // In-process Fab jobs (FRM-136): one job per work order, split into small synced records so two iPads
 // working the same job never overwrite each other:
-//   job        header + template snapshot + stage fields      id job:<site>:<WO>
+//   job        header + template snapshot + stage fields      id job:<site>:<STK no.>
 //   jobline    one checklist line's result, values, photos     id jobline:<jobId>:<key>
 //   jobfilter  one stage-2 filter row                          id jobfilter:<jobId>:<n>
 //   jobsign    one hold-point signature                        id jobsign:<jobId>:<stage>:<role>
@@ -20,10 +20,14 @@ export const FILTER_KEY = (n) => `F${n}`;
 /** A filter row's hold key: rows made since the review carry a unique key, older ones their number. */
 export const filterKey = (f) => FILTER_KEY(f.key ?? f.n); // a failed filter row holds the job like a line
 
-export function newJob({ site, area, wo, part = '', stk = '', drawing = '', drawingRev = '', qty = 1, openedBy = '', date, template }) {
+/** The job's number as people see it: the STK no. (jobs opened before STK became the number show their WO). */
+export const jobNo = (job) => job?.stk || job?.wo || '';
+
+/** The STK no. is the job number (it is the work order); `wo` keeps the same value for older code and records. */
+export function newJob({ site, area, stk, part = '', drawing = '', drawingRev = '', qty = 1, openedBy = '', date, template }) {
   const t = nowISO();
   return {
-    id: jobId(site, wo), kind: 'job', site, area, date, wo: normWO(wo), part, stk, drawing, drawingRev, qty: Number(qty) || 1,
+    id: jobId(site, stk), kind: 'job', site, area, date, stk: normWO(stk), wo: normWO(stk), part, drawing, drawingRev, qty: Number(qty) || 1,
     openedBy, template: structuredClone(template), fields: {}, notes: '',
     createdAt: t, updatedAt: t, updatedBy: '', rev: 0, deleted: false, history: [],
   };

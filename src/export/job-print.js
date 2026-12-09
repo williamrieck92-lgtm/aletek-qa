@@ -1,6 +1,6 @@
 // A job laid out like the paper FRM-136 record, to print or save as PDF for the job folder and auditors.
 import { h, fmtDate } from '../ui/dom.js';
-import { jobStatus, activeLines, stage7Auto, unresolved } from '../lib/jobs.js';
+import { jobNo, jobStatus, activeLines, stage7Auto, unresolved } from '../lib/jobs.js';
 
 const WORD = { pass: 'P', fail: 'F', na: 'NA' };
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
@@ -41,8 +41,8 @@ export function openJobPrint(ctx, parts) {
     h('div', { class: 'btns noprint', style: { marginBottom: '12px' } }, h('button', { class: 'btn dark', onclick: () => window.print() }, '🖨 Print / save as PDF'), h('button', { class: 'btn', onclick: close }, 'Close')),
     h('div', { class: 'phead' }, h('div', { style: { background: '#1a1819', padding: '8px 12px', borderRadius: '6px', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' } }, h('img', { src: 'aletek-logo.png', alt: 'Aletek', style: { height: '26px', display: 'block' } })),
       h('div', {}, h('h1', { style: { margin: 0, fontSize: '1.3rem' } }, 'Fabrication Quality Check Record'), h('div', { class: 'mut' }, `${job.template.form || 'BDB-AUS-ALK-FRM-136'} · template rev ${job.template.rev}`))),
-    h('h2', {}, `WO ${job.wo}`),
-    h('table', {}, h('tbody', {}, [['Part / STK no.', [job.part, job.stk && `STK ${job.stk}`].filter(Boolean).join(' · ')], ['Drawing no. and revision', `${job.drawing || ''} ${job.drawingRev ? 'rev ' + job.drawingRev : ''}`], ['Quantity', job.qty], ['Record opened by', job.openedBy], ['Date opened', fmtDate(job.date)],
+    h('h2', {}, `STK ${jobNo(job)}`),
+    h('table', {}, h('tbody', {}, [['Part no.', job.part], ['Drawing no. and revision', `${job.drawing || ''} ${job.drawingRev ? 'rev ' + job.drawingRev : ''}`], ['Quantity', job.qty], ['Record opened by', job.openedBy], ['Date opened', fmtDate(job.date)],
       ['Status', status.state === 'released' ? 'Released for dispatch' : status.state === 'on-hold' ? `On hold (${unresolved(parts).join(', ')})` : `Stage ${status.stage}`]].map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, String(v ?? '')))))),
     job.template.stages.map(stageBlock),
     h('h2', {}, 'Non-conformance log'),

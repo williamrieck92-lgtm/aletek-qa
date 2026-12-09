@@ -44,9 +44,9 @@ until it's changed. In **Settings → This device → Make it …** a login can 
 ## In-process jobs (Fabrication, FRM-136)
 
 The **Jobs** tab (shown when the area is Fabrication) puts the *Fabrication Quality Check Record*
-(BDB-AUS-ALK-FRM-136) on the app: one job per work order, moving through 7 stages.
+(BDB-AUS-ALK-FRM-136) on the app: one job per STK no. (work order), moving through 7 stages.
 
-- **+ New job**: WO no., part / STK no., drawing no. + rev, quantity. Typing a WO that is already open opens that job.
+- **+ New job**: STK no. (the work order number, and the job's number), part no., drawing no. + rev, quantity. Typing an STK that is already open opens that job.
 - **Lines**: P / F / NA. Lines that ask for a measurement need the value; photo lines need a photo. The name picked on
   the iPad and the time are recorded with each line.
 - **Hold points (stop points)**: the next stage stays locked until **Completed by** (anyone, name + PIN) and

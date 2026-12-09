@@ -17,7 +17,7 @@ export const FRM136_V1 = {
       { key: '1.3', text: 'Laser cut quality', accept: 'No dross, burn-through or bevel; key dimension measured', measures: [mm('dim', 'Key dimension')] },
       { key: '1.4', text: 'Pressed parts correct to drawing / template', accept: 'Profile sits flush on template; no cracking at bends', optional: true },
       { key: '1.5', text: 'Photo of pressed part on template', accept: 'Photo taken', photo: true, optional: true },
-      { key: '1.6', text: 'All parts picked and placed on rack in schedule order', accept: 'Part count matches cut list; rack labelled with WO no.' },
+      { key: '1.6', text: 'All parts picked and placed on rack in schedule order', accept: 'Part count matches cut list; rack labelled with STK no.' },
     ] },
     { n: 2, title: 'Filter and DPF traceability (filter / DPF builds only)', naStage: true, filters: true,
       fields: [{ key: 'dpfSerial', label: 'DPF serial no. (if fitted)', type: 'text' }],

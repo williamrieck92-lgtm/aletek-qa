@@ -2,7 +2,7 @@
 import { loadScript } from '../ui/dom.js';
 import { isoWeek } from '../lib/dates.js';
 import { SITES, AREAS } from '../lib/defaults.js';
-import { jobSummaryRows, jobParts } from '../lib/jobs.js';
+import { jobSummaryRows, jobParts, jobNo } from '../lib/jobs.js';
 
 const BRAND = 'FF1A1819';
 function sheet(wb, name, cols, rows) {
@@ -46,16 +46,16 @@ function jobSheets(jobRecs) {
     for (const l of [...parts.lines.values()].sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }))) {
       const def = job.template.stages.flatMap((st) => st.lines).find((d) => d.key === l.key);
       const values = (def?.measures || []).map((m) => (l.values?.[m.key] ? `${m.label} ${l.values[m.key]}${m.unit ? ' ' + m.unit : ''}` : '')).filter(Boolean).join('; ');
-      lineRows.push([job.wo, l.stage, l.key, def?.text || '', WORD[l.result] || '', values, l.by || '', l.at ? l.at.slice(0, 16).replace('T', ' ') : '', l.note || '', (l.photos || []).length, parts.ncrs.get(l.key)?.ncr || '']);
+      lineRows.push([jobNo(job), l.stage, l.key, def?.text || '', WORD[l.result] || '', values, l.by || '', l.at ? l.at.slice(0, 16).replace('T', ' ') : '', l.note || '', (l.photos || []).length, parts.ncrs.get(l.key)?.ncr || '']);
     }
   }
   return {
     jobs: {
-      cols: [['WO', 14], ['Part', 14], ['STK', 10], ['Drawing', 14], ['Rev', 6], ['Qty', 6], ['Opened', 12], ['Opened by', 16], ['Stage', 8], ['Status', 22]],
-      rows: jobs.map(({ job, status }) => [job.wo, job.part, job.stk, job.drawing, job.drawingRev, job.qty, job.date, job.openedBy, status.state === 'released' ? 'Done' : status.stage, STATE[status.state]]),
+      cols: [['STK', 14], ['Part', 14], ['Drawing', 14], ['Rev', 6], ['Qty', 6], ['Opened', 12], ['Opened by', 16], ['Stage', 8], ['Status', 22]],
+      rows: jobs.map(({ job, status }) => [jobNo(job), job.part, job.drawing, job.drawingRev, job.qty, job.date, job.openedBy, status.state === 'released' ? 'Done' : status.stage, STATE[status.state]]),
     },
     jobLines: {
-      cols: [['WO', 14], ['Stage', 7], ['Line', 7], ['Check', 44], ['Result', 8], ['Measured', 30], ['By', 16], ['When', 17], ['Note', 30], ['Photos', 8], ['NCR no.', 12]],
+      cols: [['STK', 14], ['Stage', 7], ['Line', 7], ['Check', 44], ['Result', 8], ['Measured', 30], ['By', 16], ['When', 17], ['Note', 30], ['Photos', 8], ['NCR no.', 12]],
       rows: lineRows,
     },
   };

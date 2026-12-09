@@ -139,13 +139,13 @@ async function toFab(page) {
   await page.locator('nav.tabs a', { hasText: 'Jobs' }).click();
 }
 
-async function newJob(page, wo, { part = 'P-100', stk = '125400' } = {}) {
+async function newJob(page, stk, { part = 'P-100' } = {}) {
   await toFab(page);
   await page.getByRole('button', { name: '+ New job' }).click();
-  await page.getByLabel('Work order no.').fill(wo);
+  assert(!(await page.getByLabel('Work order no.').count()), 'no separate work order box: the STK no. is the job number');
+  await page.getByLabel('STK no.').fill(stk);
   if (await page.getByLabel('Part no.').isEditable()) {
     await page.getByLabel('Part no.').fill(part);
-    await page.getByLabel('STK no.').fill(stk);
     await page.getByLabel('Drawing no.').fill('DWG-1');
     await page.getByLabel('Drawing rev').fill('B');
   }
@@ -278,7 +278,7 @@ await step('stage 7 runs the end-of-line check and final release needs QC and a 
   for (const k of ['7.1', '7.2', '7.3', '7.4']) assert(/Yes/.test(await p.locator(`[data-line="${k}"]`).textContent()), k + ' should be Yes');
   await p.locator('[data-test=final-inspection]').click();
   await p.locator('[data-test=save]').waitFor();
-  assert((await p.getByLabel('STK number').inputValue()) === '125400', 'STK prefilled');
+  assert((await p.getByLabel('STK number').inputValue()) === 'E2E-WO3', 'STK prefilled');
   assert((await p.getByLabel('Part number').inputValue()) === 'P-100', 'part prefilled');
   await p.locator('[data-test=save]').click();
   await p.locator('[data-test=job-head]').waitFor();
@@ -332,7 +332,7 @@ await step('printing a released job shows every stage and both final signatures'
   await p.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:E2E-WO3'));
   await p.locator('[data-test=print-job]').click();
   const text = await p.locator('.printview').textContent();
-  for (const want of ['FRM-136', 'Stage 1', 'Stage 6', 'Final inspection by (QC)', 'QC Two', 'Sup Four', 'WO E2E-WO3', 'Released for dispatch']) assert(text.includes(want), 'print is missing ' + want);
+  for (const want of ['FRM-136', 'Stage 1', 'Stage 6', 'Final inspection by (QC)', 'QC Two', 'Sup Four', 'STK E2E-WO3', 'Released for dispatch']) assert(text.includes(want), 'print is missing ' + want);
   await p.locator('.printview').getByRole('button', { name: 'Close' }).click();
 });
 

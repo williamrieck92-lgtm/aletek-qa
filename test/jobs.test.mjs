@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FRM136_V1 } from '../src/lib/frm136.js';
-import { jobId, lineId, signId, ncrId, filterId, newJob, jobParts, lineCanPass, jobStatus, canVerify, stage7Auto, eolFor, jobFailures, jobSummaryRows, ncrState, newFilter, unresolved } from '../src/lib/jobs.js';
+import { jobId, lineId, signId, ncrId, filterId, newJob, jobParts, lineCanPass, jobStatus, canVerify, stage7Auto, eolFor, jobFailures, jobSummaryRows, ncrState, newFilter, unresolved, jobNo } from '../src/lib/jobs.js';
 
 const T = (m) => `2026-12-09T0${m}:00:00.000Z`; // times in order: T(1) < T(2) …
-const job0 = () => newJob({ site: 'BDB', area: 'fab', wo: 'WO123', part: 'P-1', stk: '125330', drawing: 'D-9', drawingRev: 'B', qty: 2, openedBy: 'Op One', date: '2026-12-09', template: FRM136_V1 });
+const job0 = () => newJob({ site: 'BDB', area: 'fab', stk: '125330', part: 'P-1', drawing: 'D-9', drawingRev: 'B', qty: 2, openedBy: 'Op One', date: '2026-12-09', template: FRM136_V1 });
 const line = (job, key, result, extra = {}) => {
   const st = Number(key.split('.')[0]);
   return { id: lineId(job.id, key), kind: 'jobline', site: 'BDB', area: 'fab', jobId: job.id, key, stage: st, result, values: {}, photos: [], note: '', by: 'Op One', at: T(1), deleted: false, ...extra };
@@ -36,10 +36,10 @@ test('FRM136_V1 has 7 stages and the form\'s line keys', () => {
   assert.deepEqual(stageDefs(3).lines.find((l) => l.key === '3.5').measures.map(({ label, unit }) => ({ label, unit })), [{ label: 'Diameter', unit: 'mm' }]);
 });
 
-test('jobId is the same for the same WO typed differently', () => {
+test('jobId is the same for the same STK no. typed differently', () => {
   assert.equal(jobId('BDB', ' wo123 '), jobId('BDB', 'WO123'));
   assert.notEqual(jobId('BDB', 'WO123'), jobId('ELP', 'WO123'));
-  assert.equal(job0().id, jobId('BDB', 'wo123'));
+  assert.equal(job0().id, jobId('BDB', ' 125330'));
 });
 
 test('a line can\'t pass without its measured value or required photo', () => {
@@ -108,7 +108,7 @@ test('the verifier can\'t be someone who did a line in that stage', () => {
 
 test('a job keeps its template snapshot when the template changes', () => {
   const tpl = structuredClone(FRM136_V1);
-  const job = newJob({ site: 'BDB', area: 'fab', wo: 'W1', openedBy: 'Op One', date: '2026-12-09', template: tpl });
+  const job = newJob({ site: 'BDB', area: 'fab', stk: 'W1', openedBy: 'Op One', date: '2026-12-09', template: tpl });
   tpl.stages[0].lines.push({ key: '1.7', text: 'New line', accept: '' });
   tpl.rev = 2;
   assert.equal(job.template.rev, 1);
@@ -170,7 +170,7 @@ test('a failed final inspection closed as use-as-is lets the job be released', (
 
 test('jobFailures counts failed lines by stage and line within the date filter', () => {
   const job = job0();
-  const old = { ...newJob({ site: 'BDB', area: 'fab', wo: 'OLD', openedBy: 'x', date: '2026-10-01', template: FRM136_V1 }) };
+  const old = { ...newJob({ site: 'BDB', area: 'fab', stk: 'OLD', openedBy: 'x', date: '2026-10-01', template: FRM136_V1 }) };
   const fixed = line(job, '3.5', 'pass', { date: '2026-12-09', history: [{ what: '3.5 Fail' }, { what: '3.5 Pass (was Fail)' }] });
   const recs = [job, old, line(job, '1.3', 'fail', { date: '2026-12-09' }), fixed, line(job, '3.6', 'fail', { date: '2026-12-09' }),
     line(old, '1.3', 'fail', { date: '2026-10-01' }), line(job, '1.1', 'pass', { date: '2026-12-09' })];
@@ -211,4 +211,12 @@ test('review: filters added on two iPads offline get different ids; a serial edi
   const edited = { ...failed, serial: 'S-9', flow: 'pass', at: T(5) };
   assert.deepEqual(unresolved(jobParts([job, edited, ncr], job.id)), []);
   assert.deepEqual(unresolved(jobParts([job, { ...failed, flow: 'pass' }], job.id)), ['F' + a.key]);
+});
+
+test('the STK number is the job number', () => {
+  const j = newJob({ site: 'BDB', area: 'fab', stk: ' 125330 ', openedBy: 'Op One', date: '2026-12-09', template: FRM136_V1 });
+  assert.equal(j.id, 'job:BDB:125330');
+  assert.equal(j.stk, '125330');
+  assert.equal(jobNo(j), '125330');
+  assert.equal(jobNo({ wo: 'OLD-1' }), 'OLD-1', 'jobs opened before the change still show their number');
 });

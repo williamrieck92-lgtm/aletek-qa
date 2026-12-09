@@ -24,7 +24,7 @@ export async function renderInspect(main, ctx) {
 
   const fresh = () => newInspection({ site, area, date: hdr.date, shift: hdr.shift, stk: hdr.stk, spf: hdr.spf, inspector: ctx.prefs.inspector, checks: settings.checks });
   let draft = editing ? structuredClone(editing) : fresh();
-  if (forJob) Object.assign(draft, { stk: forJob.stk || draft.stk, part: forJob.part || '', jobId: forJob.id });
+  if (forJob) Object.assign(draft, { stk: forJob.stk || forJob.wo || draft.stk, part: forJob.part || '', jobId: forJob.id });
 
   const saveHdr = () => (editing ? null : ctx.repo.kvSet(hdrKey, { ...hdr, day: todayISO() })); // editing an old record never changes the header for new parts
   const checkLabel = (key) => draft.checkInfo?.[key]?.label || settings.checks.find((c) => c.key === key)?.label || key;
@@ -108,7 +108,7 @@ export async function renderInspect(main, ctx) {
   }
 
   function paintBanner() {
-    clear(banner, forJob ? h('div', { class: 'banner' }, `Final inspection (FRM-136 7.5) for WO ${forJob.wo}. Saving returns to the job. `, h('a', { href: `#job?id=${encodeURIComponent(forJob.id)}` }, 'Back to the job'))
+    clear(banner, forJob ? h('div', { class: 'banner' }, `Final inspection (FRM-136 7.5) for STK ${forJob.stk || forJob.wo}. Saving returns to the job. `, h('a', { href: `#job?id=${encodeURIComponent(forJob.id)}` }, 'Back to the job'))
       : editing ? h('div', { class: 'banner' }, `Editing the inspection of part ${editing.part} (${fmtDate(editing.date)}). `, h('a', { href: '#register' }, 'Back to the register'))
       : draft.recheckOf ? h('div', { class: 'banner' }, `Re-check of part ${draft.part} after rework. It won't count as a first-time result. `, h('button', { class: 'btn', onclick: () => { draft = fresh(); fill(); } }, 'Cancel re-check')) : null);
   }
