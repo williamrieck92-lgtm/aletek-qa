@@ -48,11 +48,6 @@ export async function renderJob(main, ctx, id) {
     const entry = { ...(prev || {}), values };
     let note = prev?.note || '';
     if (res === 'pass') { const why = lineCanPass(def, entry, job, today); if (why) return toast(why, 3500); }
-    if (res === 'na' && !def.optional) {
-      const r = await promptBox(`Not applicable – ${def.key}`, 'Why does this check not apply?', { ok: 'Save' });
-      if (!r) return;
-      note = r;
-    }
     for (const k of Object.keys(values)) delete drafts[`${def.key}:${k}`];
     const at = new Date().toISOString();
     await saveLine(def, { result: res, values, note, by: me(), at, ...(res === 'fail' ? { failedAt: at } : {}) }, `${def.key} ${RES_LABEL[res]}${prev?.result && prev.result !== res ? ` (was ${RES_LABEL[prev.result]})` : ''}`);

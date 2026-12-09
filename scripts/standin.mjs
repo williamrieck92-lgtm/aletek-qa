@@ -3,7 +3,7 @@
 import http from 'node:http';
 import path from 'node:path';
 
-export function standin(port = 54321, users = { 'me@example.com': 'secret-pass' }) {
+export function standin(port = 54321, users = { 'me@example.com': 'secret-pass' }, { admins = Object.keys(users) } = {}) {
   const ids = Object.fromEntries(Object.keys(users).map((e, i) => [e, `00000000-0000-0000-0000-${String(i + 1).padStart(12, '0')}`]));
   const rows = new Map(); // id -> { id, kind, site, area, date, data, rev, deleted, updated_by, seq, updated_at }
   const objects = new Map(); // 'qa-photos/<path>' -> { data, type }
@@ -13,7 +13,11 @@ export function standin(port = 54321, users = { 'me@example.com': 'secret-pass' 
   const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { ...cors, 'Content-Type': type }); res.end(typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body)); };
   const read = (req) => new Promise((ok) => { const b = []; req.on('data', (c) => b.push(c)); req.on('end', () => ok(Buffer.concat(b))); });
   const userOf = (req) => { const m = /Bearer tok-(.+)$/.exec(req.headers.authorization || ''); return m && Object.values(ids).includes(m[1]) ? m[1] : null; };
-  const token = (uid, email) => ({ access_token: `tok-${uid}`, refresh_token: `ref-${uid}`, expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email } });
+  const adminIds = new Set(admins.map((e) => ids[e]));
+  const emailOf = (uid) => Object.keys(ids).find((e) => ids[e] === uid);
+  const token = (uid, email = emailOf(uid)) => ({ access_token: `tok-${uid}`, refresh_token: `ref-${uid}`, expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email, app_metadata: { qa_admin: adminIds.has(uid) } } });
+  // Same rule as the trigger: Settings and job checks are changed only by admin logins; others' changes are skipped.
+  const adminOnly = (id) => /^(settings|jobtemplate):/.test(id);
 
   // Same rule as the qa_records_touch trigger: an update that isn't newer than the stored row is a two-devices edit.
   const guard = (old, r) => {
@@ -48,7 +52,7 @@ export function standin(port = 54321, users = { 'me@example.com': 'secret-pass' 
         return send(res, 200, u.searchParams.get('select') === 'id,seq,rev' ? list.map(({ id, seq: q, rev }) => ({ id, seq: q, rev })) : list);
       }
       if (req.method === 'POST') {
-        for (const r of JSON.parse(body.toString())) rows.set(r.id, { ...guard(rows.get(r.id), r), updated_by: uid, seq: ++seq, updated_at: new Date().toISOString() });
+        for (const r of JSON.parse(body.toString())) if (!adminOnly(r.id) || adminIds.has(uid)) rows.set(r.id, { ...guard(rows.get(r.id), r), updated_by: uid, seq: ++seq, updated_at: new Date().toISOString() });
         return send(res, 201, '');
       }
     }

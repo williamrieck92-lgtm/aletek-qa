@@ -26,17 +26,18 @@ const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
 
 if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.error('Run npm run build first.'); process.exit(1); }
 await serve(DIST, APP_PORT);
-const cloud = await standin(CLOUD_PORT, { [EMAIL]: PW });
+const FLOOR_EMAIL = 'floor-ipad@example.com';
+const cloud = await standin(CLOUD_PORT, { [EMAIL]: PW, [FLOOR_EMAIL]: PW }, { admins: [EMAIL] });
 const browser = await chromium.launch();
 const errors = [];
 
-async function device(name, viewport = { width: 1024, height: 768 }) {
+async function device(name, viewport = { width: 1024, height: 768 }, email = EMAIL) {
   const context = await browser.newContext({ viewport, hasTouch: true });
   const page = await context.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(m.text())) errors.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   await page.goto(APP);
-  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PW);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByPlaceholder('Type your name').fill(name);
@@ -324,6 +325,28 @@ await step('review: three photos chosen at once all stay, and P cannot clear a f
   await p.waitForTimeout(600);
   assert(await p.locator('[data-test=hold]').count(), 'the hold must stay until the NCR is closed');
   assert(!(await p.locator('[data-line="1.1"] [data-res=pass].on').count()), '1.1 must not turn Pass while its NCR is open');
+});
+
+await step('NA on a check needs no reason', async () => {
+  const p = A.page;
+  await p.goto(APP + '#job?id=' + encodeURIComponent('job:BDB:E2E-WO4'));
+  await p.locator('[data-line="1.2"]').waitFor();
+  await p.locator('[data-line="1.2"] [data-res=na]').click();
+  await p.locator('[data-line="1.2"] [data-res=na].on').waitFor({ timeout: 5000 });
+  assert(!(await p.locator('.veil').count()), 'no "why does this check not apply" pop-up');
+});
+
+await step('Settings are for admin logins; a floor login keeps This device only', async () => {
+  const F = await device('Floor User', undefined, FLOOR_EMAIL);
+  const p = F.page;
+  await p.goto(APP + '#settings');
+  await p.getByRole('heading', { name: 'This device' }).waitFor();
+  assert(await p.getByRole('button', { name: 'Sign out' }).count(), 'sign out stays');
+  assert(/admin login/i.test(await p.locator('main').textContent()), 'says Settings need an admin login');
+  for (const h of ['Checks –', 'People –', 'Sign-off roles and PINs', 'Backup']) assert(!(await p.getByRole('heading', { name: h }).count()), 'floor login should not see ' + h);
+  await F.context.close();
+  await A.page.goto(APP + '#settings');
+  await A.page.getByRole('heading', { name: /^People –/ }).waitFor();
 });
 
 await step('printing a released job shows every stage and both final signatures', async () => {

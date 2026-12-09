@@ -74,6 +74,10 @@ The **Jobs** tab (shown when the area is Fabrication) puts the *Fabrication Qual
 
 ## Settings
 
+Only **admin logins** can change Settings. Everyone else sees just *This device* (change inspector, sign out).
+Make a login an admin with `docs/supabase-admin.sql` in the Supabase SQL editor; the database also skips
+Settings and job-check changes from other logins.
+
 - Lists for the current site and area: checks (rename, reorder, if applicable, on/off, default failure mode),
   failure modes and minor modes, people, shifts. Old inspections keep the names they were saved with.
 - "A photo is required for every failure before saving" (off by default).

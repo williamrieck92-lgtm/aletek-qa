@@ -33,6 +33,12 @@ declare
   lose jsonb;
   r    integer;
 begin
+  -- Settings and job checks are changed only by admin logins (auth.users app_metadata qa_admin = true).
+  -- Anyone else's change is skipped rather than refused, so a floor iPad's upload queue never gets stuck.
+  if (new.id like 'settings:%' or new.id like 'jobtemplate:%')
+     and coalesce((auth.jwt() -> 'app_metadata' ->> 'qa_admin')::boolean, false) is not true then
+    return null;
+  end if;
   if tg_op = 'UPDATE' and new.rev <= old.rev then
     if new.data = old.data then
       return old;

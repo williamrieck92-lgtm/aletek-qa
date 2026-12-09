@@ -10,17 +10,18 @@ import { newInspection, finalise, cycleCheck } from '../src/lib/model.js';
 
 let srv, url;
 const USER = 'qa-bdb-blankets@example.com', PW = 'floor-pass';
-before(async () => { srv = await standin(0, { [USER]: PW }); url = `http://localhost:${srv.port}`; });
+const FLOOR = 'floor-ipad@example.com';
+before(async () => { srv = await standin(0, { [USER]: PW, [FLOOR]: PW }, { admins: [USER] }); url = `http://localhost:${srv.port}`; });
 after(() => srv.server.close());
 
 const user = { id: 'u', name: 'Tester' };
 const insp = (part) => finalise(newInspection({ site: 'BDB', area: 'blankets', date: '2026-12-08', shift: 'A Day', stk: '1', spf: '2', part, operator: 'Op', inspector: 'QC' }), user);
 
-async function device(cfgUrl = url) {
+async function device(cfgUrl = url, who = USER) {
   const backend = createMemoryBackend();
   const repo = createRepo(backend);
   const api = createApi({ url: cfgUrl, anonKey: 'anon' }, repo);
-  await api.signIn(USER, PW);
+  await api.signIn(who, PW);
   const sync = createSync({ repo, api });
   return { backend, repo, api, sync };
 }
@@ -266,4 +267,22 @@ test('review: marking a job photo uploaded keeps an edit made while it uploaded'
   const got = await a.repo.get(line.id);
   assert.equal(got.result, 'pass', 'the Pass survives');
   assert.ok(got.photos[0].uploadedAt);
+});
+
+test('admin: only admin logins change Settings and job checks; others are told and the cloud skips their changes', async () => {
+  const admin = await device(), floor = await device(url, FLOOR);
+  assert.equal(await admin.api.isAdmin(), true);
+  assert.equal(await floor.api.isAdmin(), false);
+  const t = new Date().toISOString();
+  const rec = (id, by) => ({ id, kind: id.split(':')[0], site: 'BDB', area: 'fab', date: '', rev: 1, updatedAt: t, deleted: false, history: [], note: by });
+  await floor.repo.save(rec('settings:BDB:zz', 'floor'));
+  await floor.repo.save(rec('jobtemplate:BDB:zz', 'floor'));
+  await floor.repo.save(rec('signer:BDB:op zz', 'floor'));
+  await floor.sync.syncNow();
+  assert.equal((await floor.repo.outbox()).length, 0, 'nothing left stuck in the outbox');
+  assert.ok(!srv.rows.has('settings:BDB:zz') && !srv.rows.has('jobtemplate:BDB:zz'), 'cloud skipped the floor login settings');
+  assert.ok(srv.rows.has('signer:BDB:op zz'), 'PINs are still set by anyone');
+  await admin.repo.save(rec('settings:BDB:zz', 'admin'));
+  await admin.sync.syncNow();
+  assert.equal(srv.rows.get('settings:BDB:zz').data.note, 'admin');
 });

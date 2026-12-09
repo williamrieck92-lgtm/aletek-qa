@@ -65,15 +65,21 @@ export async function renderSettings(main, ctx) {
 
   const photoReq = h('label', { class: 'btns', style: { fontWeight: 600 } }, h('input', { type: 'checkbox', checked: !!s.photoRequiredOnFail, style: { width: '24px', minHeight: '24px' }, onchange: (e) => save((s) => ({ ...s, photoRequiredOnFail: e.target.checked }), `Photo required on fail ${e.target.checked ? 'on' : 'off'}`) }), 'A photo is required for every failure before saving');
 
-  clear(main,
-    h('div', { class: 'card' }, h('h2', {}, 'This device'),
+  const deviceCard = h('div', { class: 'card' }, h('h2', {}, 'This device'),
       h('p', {}, h('b', {}, 'Inspecting: '), ctx.prefs.inspector, ' ', h('button', { class: 'btn', onclick: () => pickInspector(ctx) }, 'Change inspector')),
       h('p', {}, h('b', {}, 'Signed in as: '), email || '—', ' ', h('button', { class: 'btn', onclick: async () => {
         const waiting = (await ctx.repo.outbox()).length;
         if (await confirmBox(waiting ? `${waiting} changes haven't uploaded yet. They stay on this device and upload after you sign in again. Sign out?` : 'Sign out of this device?', { ok: 'Sign out' })) { await ctx.api.signOut(); sessionStorage.setItem('qa-signin', '1'); location.reload(); }
       } }, 'Sign out')),
       uid ? h('p', {}, h('b', {}, 'This login opens on: '), profile ? `${SITES.find((x) => x.code === profile.site)?.name} · ${AREAS.find((x) => x.code === profile.area)?.name}` : 'whatever was last used', ' ',
-        h('button', { class: 'btn', onclick: async () => { await ctx.repo.save({ ...(profile || {}), id: `profile:${uid}`, kind: 'profile', site, area, date: '', rev: (profile?.rev || 0) + 1, updatedAt: new Date().toISOString(), history: [] }); toast(`This login now opens on ${siteN} · ${areaN}`); renderSettings(main, ctx); } }, `Make it ${siteN} · ${areaN}`)) : null),
+        h('button', { class: 'btn', onclick: async () => { await ctx.repo.save({ ...(profile || {}), id: `profile:${uid}`, kind: 'profile', site, area, date: '', rev: (profile?.rev || 0) + 1, updatedAt: new Date().toISOString(), history: [] }); toast(`This login now opens on ${siteN} · ${areaN}`); renderSettings(main, ctx); } }, `Make it ${siteN} · ${areaN}`)) : null);
+  // the lists, roles, job checks, import and backup are for admin logins (set in Supabase); everyone keeps This device
+  if (!(await ctx.api.isAdmin())) {
+    return clear(main, deviceCard, h('div', { class: 'card' }, h('h2', {}, 'Settings'),
+      h('p', { class: 'mut' }, 'Checks, people, roles, job checks, import and backup can only be changed from an admin login. Ask an admin to sign in on this iPad, or to make the change from theirs.')));
+  }
+  clear(main,
+    deviceCard,
     h('div', { class: 'card' }, h('h2', {}, `Checks – ${siteN} · ${areaN}`), h('p', { class: 'mut small' }, 'Changes apply to new inspections on every device. Old inspections keep the names they were saved with.'), checks, h('div', { class: 'btns' }, addCheck)),
     h('div', { class: 'card' }, h('h2', {}, `Failure modes – ${siteN} · ${areaN}`), modes, h('div', { class: 'btns' }, addMode)),
     h('div', { class: 'card' }, h('h2', {}, `People – ${siteN} · ${areaN}`), peopleBox, h('div', { class: 'btns', style: { marginTop: '8px' } }, addPerson)),

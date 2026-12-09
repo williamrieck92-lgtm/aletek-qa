@@ -31,7 +31,8 @@ export function createApi(cfg, kv) {
   }
 
   async function storeSession(j, email) {
-    session = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at ?? Math.floor(Date.now() / 1000) + (j.expires_in ?? 3600), user_id: j.user?.id, email: j.user?.email || email };
+    // admin: set per login in Supabase (app_metadata.qa_admin, which only the project owner can change)
+    session = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at ?? Math.floor(Date.now() / 1000) + (j.expires_in ?? 3600), user_id: j.user?.id, email: j.user?.email || email, admin: j.user?.app_metadata ? j.user.app_metadata.qa_admin === true : undefined };
     await kv.kvSet('session', session);
   }
   const getSession = async () => (session === undefined ? (session = (await kv.kvGet('session')) || null) : session);
@@ -70,6 +71,13 @@ export function createApi(cfg, kv) {
     async signedIn() { return !!(await getSession()); },
     async userId() { return (await getSession())?.user_id ?? null; },
     async email() { return (await getSession())?.email ?? ''; },
+    /** Whether this login may change Settings. A session from before this was stored learns it from a token refresh. */
+    async isAdmin() {
+      const s = await getSession();
+      if (!s) return false;
+      if (s.admin === undefined) { try { await token(true); } catch { return false; } }
+      return session?.admin === true;
+    },
     token,
     /** id, seq and rev of rows after a sequence number (small: used to find what this device is missing). */
     async pullIndex(seq, limit = 1000) {
