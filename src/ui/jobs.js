@@ -87,5 +87,6 @@ export async function openNewJob(ctx) {
     h('div', { class: 'row', style: { marginTop: '10px' } }, fPart, fStk),
     h('div', { class: 'row', style: { marginTop: '10px' } }, fDwg, fRev)),
   { actions: [h('button', { class: 'btn pri', onclick: go }, 'Open job')] });
-  setTimeout(() => wo.focus(), 50);
+  // focus the WO box unless typing has already started somewhere in the form
+  setTimeout(() => { if (!d.el.contains(document.activeElement)) wo.focus(); }, 50);
 }

@@ -300,7 +300,7 @@ await step('a template change applies to new jobs only', async () => {
   await p.goto(APP + '#settings');
   await p.locator('summary', { hasText: 'Stage 1 – Processing' }).click();
   await p.getByRole('button', { name: 'Turn off line 1.4' }).click();
-  await p.locator('.toast', { hasText: 'Saved' }).waitFor();
+  await p.locator('.toast', { hasText: /^Saved$/ }).waitFor();
   await newJob(p, 'E2E-WO4');
   await p.locator('[data-line="1.1"]').waitFor();
   assert(!(await p.locator('[data-line="1.4"]').count()), 'new job should not have 1.4');

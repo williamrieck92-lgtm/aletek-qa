@@ -69,6 +69,6 @@ export async function signSheet(ctx, { title, role, exclude } = {}) {
     const closeBtn = d.el.querySelector('[aria-label=Close]');
     closeBtn?.addEventListener('click', () => finish(null));
     look();
-    setTimeout(() => (who.value ? pin : who).focus(), 50);
+    setTimeout(() => { if (!d.el.contains(document.activeElement)) (who.value ? pin : who).focus(); }, 50);
   });
 }
