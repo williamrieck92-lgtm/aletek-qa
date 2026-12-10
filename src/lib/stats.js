@@ -29,7 +29,8 @@ const pct = (passed, checked) => (checked ? passed / checked : 0);
 
 export function summarise(records) {
   const day = new Map(); // date -> { checked, failedParts }
-  const dayOf = (d) => { if (!day.has(d)) day.set(d, { checked: 0, failedParts: 0 }); return day.get(d); };
+  const dayOf = (d) => { if (!day.has(d)) day.set(d, { checked: 0, failedParts: 0, failures: 0 }); return day.get(d); };
+  const dayModes = new Map(); // date -> Map(mode -> count)
   const shift = new Map();
   const modes = new Map(); const minors = new Map();
   const checks = new Map(); const parts = new Map();
@@ -45,6 +46,7 @@ export function summarise(records) {
     for (const f of r.failures) {
       failures++;
       const mode = f.mode || 'Unclassified';
+      if (r.date) { dayOf(r.date).failures++; if (!dayModes.has(r.date)) dayModes.set(r.date, new Map()); bump(dayModes.get(r.date), mode); }
       bump(modes, mode);
       if (!minors.has(mode)) minors.set(mode, new Map());
       bump(minors.get(mode), f.minor || '(not given)');
@@ -66,7 +68,7 @@ export function summarise(records) {
     if (failed) shift.get(s).failedParts++;
   }
 
-  const byDay = [...day].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, ...v, ftpPct: pct(v.checked - v.failedParts, v.checked) }));
+  const byDay = [...day].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, ...v, topMode: dayModes.has(date) ? sorted(dayModes.get(date), 'mode')[0].mode : '', ftpPct: pct(v.checked - v.failedParts, v.checked) }));
   const week = new Map();
   for (const d of byDay) { const w = isoWeek(d.date); const v = week.get(w) || { checked: 0, failedParts: 0 }; v.checked += d.checked; v.failedParts += d.failedParts; week.set(w, v); }
   const byWeek = [...week].sort(([a], [b]) => a.localeCompare(b)).map(([w, v]) => ({ week: w, ...v, ftpPct: pct(v.checked - v.failedParts, v.checked) }));

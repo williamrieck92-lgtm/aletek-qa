@@ -39,7 +39,7 @@ export async function renderReports(main, ctx) {
         tile('Parts checked', s.checked.toLocaleString()), tile('First-time pass', s.checked ? fmtPct(s.ftpPct) : '–'),
         tile('Failed parts', s.failedParts.toLocaleString()), tile('Failures found', s.failures.toLocaleString())),
       h('div', { class: 'grid2' },
-        card('First-time pass by week', lineChart(s.byWeek.filter((w) => w.checked).map((w) => ({ x: w.week.slice(5), y: w.ftpPct, title: `${w.week}: ${fmtPct(w.ftpPct)} (${w.checked - w.failedParts} of ${w.checked} passed first time)` })))),
+        trendCard(ctx, s, paint),
         card('Failure modes', h('p', { class: 'mut small', style: { marginTop: '-6px' } }, 'Tap a bar to see its minor failure modes.'),
           barChart(s.byMode.map((m) => ({ label: m.mode, value: m.count, m })), { onClick: (r) => showMinors(r.m) }), minorsBox),
         card('Failures by check', barChart(s.byCheck.map((c) => ({ label: labels[c.check] || c.check, value: c.count })))),
@@ -49,9 +49,10 @@ export async function renderReports(main, ctx) {
       jf?.jobs ? h('div', { class: 'grid2' },
         card(`In-process failures by stage (${jf.jobs} job${jf.jobs === 1 ? '' : 's'}, ${jf.onHold} on hold)`, h('div', { 'data-test': 'jobfail-stage' }, barChart(jf.byStage.map((x) => ({ label: `${x.stage} ${x.title}`, value: x.count })), { labelWidth: 190, empty: 'No in-process failures in this period.' }))),
         card('In-process checks that failed most', barChart(jf.byLine.map((x) => ({ label: `${x.key} ${x.text}`, value: x.count })), { max: 10, labelWidth: 190, empty: 'No in-process failures in this period.' }))) : null,
-      card('Day by day', s.byDay.length ? h('div', { class: 'tablewrap' }, h('table', {},
-        h('thead', {}, h('tr', {}, ['Date', 'Checked', 'Failed', 'First-time pass'].map((t) => h('th', {}, t)))),
-        h('tbody', {}, [...s.byDay].reverse().map((d) => h('tr', {}, h('td', {}, fmtDate(d.date)), h('td', {}, d.checked), h('td', {}, d.failedParts), h('td', {}, d.checked ? fmtPct(d.ftpPct) : '–')))))) : h('p', { class: 'mut' }, 'No inspections for these filters.')),
+      card('Day by day', s.byDay.length > 1 ? h('p', { class: 'mut small', style: { marginTop: '-6px' } }, 'Tap a day to see the report for just that day.') : null, s.byDay.length ? h('div', { class: 'tablewrap' }, h('table', {},
+        h('thead', {}, h('tr', {}, ['Date', 'Checked', 'Failed parts', 'Failures', 'Top failure mode', 'First-time pass'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, [...s.byDay].reverse().map((d) => h('tr', { 'data-test': 'day-row', style: { cursor: 'pointer' }, title: 'Show just this day', onclick: () => { Object.assign(ctx.filters, { range: 'day', day: d.date }); renderReports(main, ctx); } },
+          h('td', {}, fmtDate(d.date)), h('td', {}, d.checked), h('td', {}, d.failedParts), h('td', {}, d.failures), h('td', {}, d.topMode || '–'), h('td', {}, d.checked ? fmtPct(d.ftpPct) : '–')))))) : h('p', { class: 'mut' }, 'No inspections for these filters.')),
       card(`Failure photos${photos.length ? ` (latest ${photos.length})` : ''}`, photos.length ? thumbStrip(photos, { onOpen: (p) => openPhoto(ctx, p.rec, p.key) }) : h('p', { class: 'mut' }, 'No failure photos for these filters.')));
     if (s.byMode[0]) showMinors(s.byMode[0]);
   };
@@ -61,3 +62,14 @@ export async function renderReports(main, ctx) {
 
 const tile = (l, v) => h('div', { class: 'stat' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, v));
 const card = (title, ...kids) => h('div', { class: 'card' }, h('h2', {}, title), kids);
+
+/** First-time pass over time, by day or by week (by day suits a month or less). */
+function trendCard(ctx, s, repaint) {
+  const days = s.byDay.filter((d) => d.checked);
+  const by = ctx.trendBy || (days.length <= 31 ? 'day' : 'week');
+  const pick = (v) => h('button', { class: `btn${by === v ? ' dark' : ''}`, 'aria-pressed': String(by === v), onclick: () => { ctx.trendBy = v; repaint(); } }, v === 'day' ? 'By day' : 'By week');
+  const pts = by === 'day'
+    ? days.map((d) => ({ x: d.date.slice(5), y: d.ftpPct, title: `${fmtDate(d.date)}: ${fmtPct(d.ftpPct)} (${d.checked - d.failedParts} of ${d.checked} passed first time)` }))
+    : s.byWeek.filter((w) => w.checked).map((w) => ({ x: w.week.slice(5), y: w.ftpPct, title: `${w.week}: ${fmtPct(w.ftpPct)} (${w.checked - w.failedParts} of ${w.checked} passed first time)` }));
+  return h('div', { class: 'card' }, h('div', { class: 'btns' }, h('h2', { style: { margin: 0 } }, `First-time pass by ${by}`), h('span', { class: 'right btns' }, pick('day'), pick('week'))), lineChart(pts));
+}

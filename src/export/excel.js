@@ -80,8 +80,8 @@ export async function exportExcel(recs, s, f, jobRecs) {
   for (const m of s.byMode) { add(m.mode, m.count); for (const x of m.minors) add('', '', x.minor, x.count); }
   add(); add('Week', 'Checked', 'Failed', 'First-time pass'); bold();
   for (const w of s.byWeek) { add(w.week, w.checked, w.failedParts, w.ftpPct); sum.lastRow.getCell(4).numFmt = '0.0%'; }
-  add(); add('Date', 'Checked', 'Failed', 'First-time pass'); bold();
-  for (const x of s.byDay) { add(x.date, x.checked, x.failedParts, x.ftpPct); sum.lastRow.getCell(4).numFmt = '0.0%'; }
+  add(); add('Date', 'Checked', 'Failed parts', 'First-time pass', 'Failures', 'Top failure mode'); bold();
+  for (const x of s.byDay) { add(x.date, x.checked, x.failedParts, x.ftpPct, x.failures, x.topMode); sum.lastRow.getCell(4).numFmt = '0.0%'; }
   add(); add('Person', ...s.byPersonMode.modes, 'Total'); bold();
   for (const p of s.byPersonMode.people) add(p, ...s.byPersonMode.modes.map((m) => s.byPersonMode.cells[p]?.[m] || ''), s.byPersonMode.totals[p]);
   sum.getColumn(1).width = 30; sum.getColumn(3).width = 34;

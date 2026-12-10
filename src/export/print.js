@@ -15,6 +15,8 @@ export function openPrintReport(ctx, s, recs, f) {
       h('div', {}, h('h1', { style: { margin: 0, fontSize: '1.3rem' } }, 'QA Inspection report'), h('div', { class: 'mut' }, `${site} · ${area} · ${f.from ? fmtDate(f.from) : 'start'} to ${f.to ? fmtDate(f.to) : 'today'}${f.shift ? ' · ' + f.shift : ''}${f.person ? ' · ' + f.person : ''}`))),
     h('div', { class: 'tiles' }, [['Parts checked', s.checked], ['First-time pass', s.checked ? fmtPct(s.ftpPct) : '–'], ['Failed parts', s.failedParts], ['Failures found', s.failures]].map(([l, v]) => h('div', { class: 'stat' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, v)))),
     h('h2', {}, 'First-time pass by week'), lineChart(s.byWeek.filter((w) => w.checked).map((w) => ({ x: w.week.slice(5), y: w.ftpPct }))),
+    s.byDay.length ? h('div', {}, h('h2', {}, 'Day by day'), h('table', {}, h('thead', {}, h('tr', {}, ['Date', 'Checked', 'Failed parts', 'Failures', 'Top failure mode', 'First-time pass'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, s.byDay.map((d) => h('tr', {}, h('td', {}, fmtDate(d.date)), h('td', {}, d.checked), h('td', {}, d.failedParts), h('td', {}, d.failures), h('td', {}, d.topMode || '–'), h('td', {}, d.checked ? fmtPct(d.ftpPct) : '–')))))) : null,
     h('h2', {}, 'Failure modes'), barChart(s.byMode.map((m) => ({ label: m.mode, value: m.count }))),
     h('h2', {}, 'Failures by check'), barChart(s.byCheck.map((c) => ({ label: labels[c.check] || c.check, value: c.count }))),
     h('h2', {}, 'Failures by person and mode'), heatTable(s.byPersonMode),

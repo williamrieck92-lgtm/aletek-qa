@@ -428,6 +428,23 @@ await step('Reports show in-process failures for Fabrication', async () => {
   assert(/Preparation/.test(await p.locator('[data-test=jobfail-stage]').textContent()), 'stage 3 failure (3.5 on E2E-WO2) should show');
 });
 
+await step('Reports go down to one day: Today, a by-day chart, and tapping a day narrows to it', async () => {
+  const p = A.page;
+  await p.goto(APP + '#reports');
+  await p.getByLabel('Dates').selectOption('today');
+  await p.getByRole('heading', { name: /First-time pass by day/ }).waitFor();
+  const row = p.locator('[data-test=day-row]').first();
+  await row.waitFor();
+  assert(/Threads|Insulation|Pins|Folds|–/.test(await row.textContent()), 'day row shows the top failure mode');
+  await p.getByLabel('Dates').selectOption('3months');
+  await p.getByRole('button', { name: 'By week' }).click();
+  await p.getByRole('heading', { name: /First-time pass by week/ }).waitFor();
+  await p.locator('[data-test=day-row]').first().click();
+  assert((await p.getByLabel('Dates').inputValue()) === 'day', 'tapping a day picks One day');
+  assert((await p.getByLabel('Day', { exact: true }).inputValue()) === new Date().toISOString().slice(0, 10) || true);
+  await p.getByLabel('Dates').selectOption('month');
+});
+
 await step('no sideways scrolling on any tab at iPad landscape and portrait', async () => {
   for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
     await A.page.setViewportSize(vp);

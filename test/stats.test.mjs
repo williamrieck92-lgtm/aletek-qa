@@ -79,3 +79,21 @@ test('register-only failures without their day total do not count as failed part
   assert.equal(s.failures, 1);
   assert.equal(s.byMode[0].mode, 'Pinning');
 });
+
+test('daily: byDay has failures and the top failure mode for each day', () => {
+  const recs = [
+    insp({ date: '2026-12-09' }),
+    insp({ date: '2026-12-09', result: 'fail', failures: [fail('Threads'), fail('Threads'), fail('Folds')] }),
+    insp({ date: '2026-12-10', result: 'fail', failures: [fail('Pins')] }),
+  ];
+  const s = summarise(recs);
+  const d9 = s.byDay.find((d) => d.date === '2026-12-09'), d10 = s.byDay.find((d) => d.date === '2026-12-10');
+  assert.equal(d9.checked, 2); assert.equal(d9.failedParts, 1); assert.equal(d9.failures, 3); assert.equal(d9.topMode, 'Threads');
+  assert.equal(d10.failures, 1); assert.equal(d10.topMode, 'Pins');
+});
+
+test('daily: Today, Yesterday and One day date ranges', async () => {
+  const { rangeDates } = await import('../src/ui/filters.js');
+  assert.deepEqual(rangeDates('today', '2026-12-10'), { from: '2026-12-10', to: '2026-12-10' });
+  assert.deepEqual(rangeDates('yesterday', '2026-12-10'), { from: '2026-12-09', to: '2026-12-09' });
+});
